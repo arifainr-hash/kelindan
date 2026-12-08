@@ -40,10 +40,11 @@ var Demo = (function () {
       antreanBaru: function () { }, kurasNotif: function () { return 0; },
       cadangan: {   // demo: cadangan disimpan di localStorage browser ini (maks. 10 berkas)
         _m: function () { try { return JSON.parse(localStorage.getItem('aos_demo_cadangan') || '{}'); } catch (e) { return {}; } },
-        simpan: function (nama, isi) { var m = this._m(), id = 'DEMO-' + Date.now().toString(36); m[id] = { nama: nama, isi: isi, dibuat: new Date().toISOString() };
-          var ids = Object.keys(m).sort(function (a, b) { return m[b].dibuat.localeCompare(m[a].dibuat); }); ids.slice(10).forEach(function (k) { delete m[k]; });
+        simpan: function (nama, isi) { var m = this._m(), id = 'DEMO-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); m[id] = { nama: nama, isi: isi, dibuat: new Date().toISOString() };
+          var jenis = /^kelindan-impor-/.test(nama) ? /^kelindan-impor-/ : /^kelindan-cadangan-/, maks = /^kelindan-impor-/.test(nama) ? 30 : 10;   // jurnal impor dan cadangan dibatasi terpisah
+          var ids = Object.keys(m).filter(function (k) { return jenis.test(m[k].nama); }).sort(function (a, b) { return m[b].dibuat.localeCompare(m[a].dibuat); }); ids.slice(maks).forEach(function (k) { delete m[k]; });
           try { localStorage.setItem('aos_demo_cadangan', JSON.stringify(m)); } catch (e) { throw CC.galat('VALIDATION', 'Penyimpanan browser penuh.'); } return { id: id, ukuran: isi.length }; },
-        daftar: function () { var m = this._m(); return Object.keys(m).map(function (id) { return { id: id, nama: m[id].nama, ukuran: m[id].isi.length, dibuat: m[id].dibuat, url: '' }; }).sort(function (a, b) { return b.dibuat.localeCompare(a.dibuat); }); },
+        daftar: function () { var m = this._m(); return Object.keys(m).filter(function (id) { return /^kelindan-cadangan-/.test(m[id].nama); }).map(function (id) { return { id: id, nama: m[id].nama, ukuran: m[id].isi.length, dibuat: m[id].dibuat, url: '' }; }).sort(function (a, b) { return b.dibuat.localeCompare(a.dibuat); }); },
         baca: function (id) { var m = this._m(); if (!m[id]) throw CC.galat('VALIDATION', 'Berkas cadangan tidak ditemukan.'); return m[id].isi; }
       }
     };

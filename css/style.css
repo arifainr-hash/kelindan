@@ -276,3 +276,4 @@ html[data-side="ciut"] .ciutkan .ikon { transform: rotate(180deg); }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .layar-muat{min-height:100vh;display:grid;place-items:center;color:var(--redup);font-weight:600;background:var(--luar)}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

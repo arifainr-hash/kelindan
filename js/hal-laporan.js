@@ -149,19 +149,13 @@ function halPengaturan(ctx) {
   if (pr) {
     h += '<div class="kartu" data-k-cadangan><div class="judul-bag"><h2>Cadangan & integritas data</h2></div><p class="meta">' + (MODE_DEMO ? 'Mode demo: cadangan disimpan di browser ini (maks. 10).' : 'Cadangan otomatis setiap hari pukul 07.00 ke folder <b>Cadangan</b> di Google Drive, disimpan 30 hari. Cadangan manual dan cadangan pengaman tidak dibuang otomatis.') + ' Berkas berisi seluruh koleksi dalam JSON; sandi dan token tidak ikut.</p>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn utama" data-cadangkan>' + ikon('unduh', 'k') + ' Cadangkan sekarang</button><button class="btn" data-integritas>' + ikon('cek', 'k') + ' Periksa integritas</button></div>' +
-      '<div data-hasil-integritas style="margin-top:12px"></div><div data-daftar-cadangan style="margin-top:12px"><div class="kosong" style="padding:12px">Memuat daftar cadangan…</div></div></div>';
+      '<div data-hasil-integritas style="margin-top:12px"></div><div data-daftar-cadangan style="margin-top:12px"><div class="kosong" style="padding:12px">Memuat daftar cadangan…</div></div>' + ImporCenter.gerbangHTML() + '</div>';
     h += '<div class="kartu" data-k-audit><div class="judul-bag"><h2>Log aktivitas</h2></div><p class="meta">Siapa mengubah apa dan kapan. Yang dicatat hanya koleksi, ID, dan nama kolom; isi data tidak disalin ke log.</p>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><input class="saring" data-cari-audit placeholder="Cari aksi, ID, atau kolom…" style="flex:1;min-width:160px;max-width:none" aria-label="Cari log aktivitas"><button class="btn" data-muat-audit>' + ikon('search', 'k') + ' Tampilkan</button><button class="btn" data-xlsx-audit disabled>' + ikon('unduh', 'k') + ' Excel</button></div><div data-hasil-audit style="margin-top:12px"></div></div>';
-    h += '<div class="kartu"><div class="judul-bag"><h2>Ekspor data</h2></div><p class="meta">Seluruh koleksi yang dapat Anda lihat.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-ekspor="json">' + ikon('unduh', 'k') + ' JSON</button><button class="btn" data-ekspor="xlsx">' + ikon('unduh', 'k') + ' Excel (semua sheet)</button><button class="btn" data-ekspor="csv">' + ikon('unduh', 'k') + ' CSV per koleksi</button><button class="btn" data-ekspor="md">' + ikon('unduh', 'k') + ' Markdown</button></div></div>';
-    h += '<div class="kartu"><div class="judul-bag"><h2>Impor data</h2></div><p class="meta">Impor berjalan dua langkah: <b>pindai</b> (dry-run, tidak menulis) lalu <b>terapkan</b>. Aman diulang: baris dengan ID sama diperbarui, tidak digandakan.</p>' +
-      '<div class="form" style="grid-template-columns:1fr"><div class="fld"><label for="fBerkas">Berkas JSON</label><input id="fBerkas" type="file" accept=".json,application/json"></div>' +
-      '<div class="fld"><label for="fFormat">Format</label><select id="fFormat"><option value="auto">Deteksi otomatis</option><option value="aos">Ekspor KELINDAN atau Academic OS (JSON koleksi)</option><option value="notebook">Research Notebook skema 2 (riset, topik, asdos)</option><option value="peta">Daftar paper (mis. Peta & Tracking Paper)</option></select></div>' +
-      '<div class="fld" data-k-tautan><label for="fTautPeta">Tautkan paper impor ke proyek (opsional)</label><select id="fTautPeta">' + opsiProyek(true).map(function (o) { return '<option value="' + esc(o.v) + '">' + esc(o.l) + '</option>'; }).join('') + '</select></div>' +
-      '<label class="cek"><input type="checkbox" id="fIsiKosong" checked> Jangan timpa kolom yang sudah berisi (hanya isi yang kosong)</label></div>' +
-      '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" data-pindai>' + ikon('search', 'k') + ' Pindai</button><button class="btn utama" data-terapkan disabled>Terapkan impor</button></div><div data-lap-impor style="margin-top:12px"></div></div>';
     h += '<div class="kartu"><div class="judul-bag"><h2>Kamus data</h2></div><p class="meta">Satu sheet per koleksi, relasi lewat ID.</p><div class="tblwrap"><table class="tbl"><thead><tr><th>Koleksi (sheet)</th><th>Kunci</th><th>Baris</th><th>Kolom</th></tr></thead><tbody>' + CC.KOLEKSI_DATA.map(function (t) { var s = CC.SKEMA[t]; return '<tr><td><b>' + t + '</b><br><small class="meta">' + esc(s.label) + '</small></td><td>' + s.pk + '</td><td>' + Store.all(t).length + '</td><td style="white-space:normal;font-size:12.5px">' + s.kolom.join(', ') + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
   }
   h += '<div class="kartu"><div class="judul-bag"><h2>Tentang</h2></div><p class="meta">KELINDAN v' + esc(CFG.VERSI || '1.0.0') + (MODE_DEMO ? ' · mode demo' : '') + ' · data versi ' + esc(String(Store.versi).slice(0, 12)) + '</p>' + (MODE_DEMO ? '<button class="btn" data-reset-demo>' + ikon('segar', 'k') + ' Kembalikan data demo ke awal</button>' : '') + '</div></div></div>';
+  if (pr) h += '<div class="kol" style="margin-top:20px">' + ImporCenter.kartuHTML() + '</div>';   // v1.4.0: Import Center lebar penuh + ekspor standar + riwayat perubahan
   return h;
 }
 function pasangPengaturan(ctx) {
@@ -176,35 +170,7 @@ function pasangPengaturan(ctx) {
   /* status rahasia dibaca dari server (token tersamar) */
   API.panggil('setelan.rahasia', {}, { diam: true }).then(function (r) { if (!ctx.basi()) gambarNotif(el, r); }).catch(function (e) { var k = q('[data-rahasia]'); if (k) k.querySelector('.kosong').textContent = e.message; });
   pasangCadangan(el, ctx);
-  el.querySelectorAll('[data-ekspor]').forEach(function (b) { b.onclick = function () { eksporSemua(b.getAttribute('data-ekspor')); }; });
-  var dataImpor = null;
-  q('[data-pindai]').onclick = function () {
-    var f = q('#fBerkas').files[0]; if (!f) { toast('Pilih berkas JSON dulu.', true); return; }
-    var b = this; b.classList.add('sibuk');
-    f.text().then(function (teks) {
-      var mentah = JSON.parse(teks), fmt = q('#fFormat').value;
-      dataImpor = ImporNotebook.siapkan(mentah, fmt, { tautkanKe: q('#fTautPeta').value, hariIni: hariIni() });
-      return API.panggil('migrasi.impor', { koleksi: dataImpor.koleksi, dryRun: true, kebijakan: q('#fIsiKosong').checked ? 'isiKosong' : '' });
-    }).then(function (r) { b.classList.remove('sibuk'); q('[data-lap-impor]').innerHTML = laporanImporHTML(dataImpor, r.laporan, true); q('[data-terapkan]').disabled = false; },
-      function (e) { b.classList.remove('sibuk'); dataImpor = null; q('[data-lap-impor]').innerHTML = '<div class="catatan peringatan">' + esc(e.message || 'Berkas tidak dapat dibaca sebagai JSON.') + '</div>'; });
-  };
-  q('[data-terapkan]').onclick = function () {
-    if (!dataImpor) return; var b = this;
-    Modal.konfirmasi('Terapkan impor', 'Tulis data hasil pindai ke Google Sheets? Baris dengan ID sama diperbarui, tidak digandakan.', 'Terapkan').then(function (ya) {
-      if (!ya) return; b.classList.add('sibuk');
-      API.panggil('migrasi.impor', { koleksi: dataImpor.koleksi, dryRun: false, kebijakan: q('#fIsiKosong').checked ? 'isiKosong' : '' }).then(function (r) {
-        q('[data-lap-impor]').innerHTML = laporanImporHTML(dataImpor, r.laporan, false); b.classList.remove('sibuk'); b.disabled = true; dataImpor = null;
-        return Store.periksa(true);
-      }).then(function () { toast('Impor selesai ✓'); }, function (e) { b.classList.remove('sibuk'); toast(e.message, true); });
-    });
-  };
-}
-function laporanImporHTML(d, lap, kering) {
-  var t = Object.keys(lap || {});
-  return '<div class="catatan ' + (kering ? '' : 'ok') + '"><b>' + (kering ? 'Hasil pindai (belum ditulis)' : 'Impor selesai') + '</b> · format: ' + esc(d.format) + '</div>' +
-    (d.catatan.length ? '<div class="catatan peringatan" style="margin-top:8px"><b>Perlu dicek manual:</b><ul style="margin:6px 0 0;padding-left:18px">' + d.catatan.slice(0, 30).map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + (d.catatan.length > 30 ? '<li>… dan ' + (d.catatan.length - 30) + ' catatan lain</li>' : '') + '</ul></div>' : '') +
-    '<div class="tblwrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>Koleksi</th><th>Di berkas</th><th>Ditambah</th><th>Diperbarui</th><th>Dilewati</th></tr></thead><tbody>' + t.map(function (k) { var r = lap[k]; return '<tr><td>' + k + '</td><td>' + ((d.koleksi[k] || []).length) + '</td><td>' + (r.tambah || 0) + '</td><td>' + (r.ubah || 0) + '</td><td>' + (r.lewat || 0) + (r.galat ? ' · ' + esc(r.galat) : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
-    (d.rekon ? '<p class="meta" style="margin-top:8px">Rekonsiliasi sumber: ' + esc(d.rekon) + '</p>' : '');
+  ImporCenter.pasang(el, ctx);
 }
 function gambarNotif(el, r) {
   var k = el.querySelector('[data-rahasia]'); if (!k) return;
@@ -224,21 +190,6 @@ function gambarNotif(el, r) {
   };
   k.querySelector('[data-uji]').onclick = function () { var b = this; b.classList.add('sibuk'); T('notif.uji', {}).then(function (h) { b.classList.remove('sibuk'); toast((h && h.pesan) || 'Pesan uji masuk antrean.'); kurasNotif(); }, function (e) { b.classList.remove('sibuk'); toast(e.message, true); }); };
 }
-function eksporSemua(fmt) {
-  var tg = hariIni(), k = {}; CC.KOLEKSI_DATA.forEach(function (t) { k[t] = Store.all(t); });
-  if (fmt === 'json') return Ekspor.unduh('kelindan_' + tg + '.json', JSON.stringify({ app: 'KELINDAN', versiSkema: CC.VERSI_SKEMA, diekspor: new Date().toISOString(), koleksi: k }, null, 1), 'application/json');
-  if (fmt === 'xlsx') return Ekspor.unduh('kelindan_' + tg + '.xlsx', Ekspor.xlsx(CC.KOLEKSI_DATA.map(function (t) { return { nama: t.slice(0, 31), kolom: CC.SKEMA[t].kolom.map(function (c) { return { l: c, v: function (r) { var v = r[c]; return typeof v === 'object' && v !== null ? JSON.stringify(v) : v; } }; }), baris: k[t] }; })));
-  if (fmt === 'csv') { CC.KOLEKSI_DATA.forEach(function (t, i) { if (k[t].length) setTimeout(function () { Ekspor.unduh(t + '_' + tg + '.csv', '﻿' + Ekspor.csv(CC.SKEMA[t].kolom, k[t]), 'text/csv'); }, i * 250); }); return; }
-  var md = '# KELINDAN · ekspor ' + tg + '\n';
-  Store.all('projects').forEach(function (p) {
-    md += '\n## ' + p.nama + ' (' + p.projectId + ')\n\n- Jenis: ' + p.jenis + '\n- Status: ' + Store.status(p).status + '\n- Tenggat: ' + (p.tenggat || CC.KOSONG) + '\n';
-    var c = checkpointTerakhir(p.projectId); if (c) md += '\n### Checkpoint ' + c.tanggal + '\n\n- Posisi: ' + c.posisi + '\n- Lanjutkan: ' + (c.lanjutkan || CC.KOSONG) + '\n- Belum terjawab: ' + (c.belumTerjawab || CC.KOSONG) + '\n';
-    var t = tugasProyek(p.projectId); if (t.length) md += '\n### Tugas\n\n' + t.map(function (x) { return '- [' + (x.status === 'Selesai' ? 'x' : ' ') + '] ' + x.nama + ' (' + x.status + ')'; }).join('\n') + '\n';
-    var j = Store.all('journal').filter(function (x) { return x.projectId === p.projectId; }); if (j.length) md += '\n### Journal\n\n' + j.map(function (x) { return '- ' + x.tanggal + ' · ' + x.jenis + ': ' + String(x.isi).replace(/\n/g, ' ') + (x.jenis === 'keputusan' ? ' (alasan: ' + (x.alasan || CC.KOSONG) + ')' : ''); }).join('\n') + '\n';
-  });
-  Ekspor.unduh('kelindan_' + tg + '.md', md, 'text/markdown');
-}
-
 
 /* ------------------------------------------------ cadangan, pemulihan, integritas, log aktivitas (v1.2) */
 function waktuTampil(iso) { var d = new Date(iso); return isNaN(d) ? esc(iso) : esc(d.toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })); }
@@ -252,7 +203,7 @@ function pasangCadangan(el, ctx) {
       var b = r.berkas || [];
       daftar.innerHTML = !b.length ? '<div class="kosong" style="padding:12px">Belum ada cadangan. Klik "Cadangkan sekarang".</div>' :
         '<div class="daftar">' + b.slice(0, 12).map(function (f) {
-          var lbl = /-harian\.json$/.test(f.nama) ? 'Harian' : /sebelum-pulih/.test(f.nama) ? 'Pengaman' : 'Manual';
+          var lbl = /-harian\.json$/.test(f.nama) ? 'Harian' : /sebelum-pulih/.test(f.nama) ? 'Pengaman' : /sebelum-impor/.test(f.nama) ? 'Sebelum impor Replace' : /sebelum-upgrade/.test(f.nama) ? 'Sebelum naik versi' : 'Manual';
           return '<div class="baris"><div class="teks"><b>' + waktuTampil(f.dibuat) + '</b><small>' + lbl + ' · ' + ukuranTampil(f.ukuran) + '</small></div><button class="btn kecil" data-pindai-pulih="' + esc(f.id) + '">Pindai pulih</button></div>';
         }).join('') + '</div><div data-lap-pulih style="margin-top:10px"></div>';
       daftar.querySelectorAll('[data-pindai-pulih]').forEach(function (bt) { bt.onclick = function () { pindai(bt.getAttribute('data-pindai-pulih'), bt); }; });

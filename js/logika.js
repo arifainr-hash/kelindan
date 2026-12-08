@@ -5,7 +5,7 @@
  *   server  → Kode.gs (Google Sheets)   ·   peramban → demo.js (memori lokal)
  * ==========================================================================*/
 var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
-CC.VERSI_SKEMA = 4;
+CC.VERSI_SKEMA = 5;   // v1.4.0: + import_log, change_history
 
 /* ---------------------------------------------------------------- SKEMA
  * Satu koleksi = satu sheet (PRD Tabel 5). pk = kunci primer.
@@ -54,7 +54,11 @@ CC.SKEMA = {
   AntrianNotif: { pk: 'AntrianID', prefix: 'ANT', label: 'Antrean notifikasi', angka: ['Percobaan'], sistem: true,
     kolom: ['AntrianID', 'Kanal', 'Tujuan', 'NamaPenerima', 'Subjek', 'Pesan', 'Event', 'RefID', 'Status', 'Percobaan', 'Respon', 'DibuatPada', 'DikirimPada'] },
   LogAudit: { pk: 'logId', prefix: 'LOG', label: 'Log aktivitas (audit trail)', angka: ['jumlah'], sistem: true,
-    kolom: ['logId', 'waktu', 'personId', 'nama', 'aksi', 'ringkasan', 'jumlah'] }
+    kolom: ['logId', 'waktu', 'personId', 'nama', 'aksi', 'ringkasan', 'jumlah'] },
+  import_log: { pk: 'imporId', prefix: 'IMP', label: 'Riwayat impor', sistem: true, angka: ['jumlahBaru', 'jumlahUbah', 'jumlahLewat', 'jumlahGalat', 'jumlahHapus'],
+    kolom: ['imporId', 'waktu', 'personId', 'modul', 'templat', 'sumber', 'mode', 'jumlahBaru', 'jumlahUbah', 'jumlahLewat', 'jumlahGalat', 'jumlahHapus', 'grupImpor', 'berkasJejak', 'cadangan', 'dibatalkanPada', 'dibatalkanOleh', 'catatan'] },
+  change_history: { pk: 'riwayatId', prefix: 'RWY', label: 'Riwayat perubahan', sistem: true,
+    kolom: ['riwayatId', 'waktu', 'personId', 'aksiApp', 'koleksi', 'recordId', 'aksi', 'kolom', 'nilaiLama', 'nilaiBaru'] }
 };
 CC.KOLEKSI_DATA = ['projects', 'milestones', 'tasks', 'journal', 'checkpoints', 'papers', 'project_papers', 'concepts', 'concept_items', 'learning', 'inbox', 'courses', 'offerings', 'assessments', 'assessment_results', 'people', 'documents', 'submissions', 'project_meta'];
 
@@ -106,18 +110,23 @@ CC.u = {
 
 /* Normalisasi satu baris mentah (dari Sheets / cache) → objek bersih sesuai skema */
 CC.KOLOM_OBJEK = { isi: 1, sotaScores: 1, identitas: 1, jawaban: 1, skor: 1 };   // kolom JSON berbentuk objek (bukan daftar)
+CC.nilaiKolom = function (s, k, v) {   // satu nilai sel → bentuk bersih sesuai skema
+  if (v === undefined || v === null) v = '';
+  if (s.json && s.json.indexOf(k) > -1) return k === 'pertemuan' ? (CC.u.obj(v) || []) : CC.KOLOM_OBJEK[k] ? (CC.u.obj(v) || {}) : CC.u.arr(v);
+  if (s.angka && s.angka.indexOf(k) > -1) return v === '' ? '' : Number(v);
+  return typeof v === 'string' ? v : String(v);
+};
 CC.rapikan = function (t, r) {
   var s = CC.SKEMA[t], o = {};
   if (!s || !r) return r;
-  s.kolom.forEach(function (k) {
-    var v = r[k];
-    if (v === undefined || v === null) v = '';
-    if (s.json && s.json.indexOf(k) > -1) v = k === 'pertemuan' ? (CC.u.obj(v) || []) : CC.KOLOM_OBJEK[k] ? (CC.u.obj(v) || {}) : CC.u.arr(v);
-    else if (s.angka && s.angka.indexOf(k) > -1) v = v === '' ? '' : Number(v);
-    else if (typeof v !== 'string') v = String(v);
-    o[k] = v;
-  });
+  s.kolom.forEach(function (k) { o[k] = CC.nilaiKolom(s, k, r[k]); });
   return o;
+};
+CC.teksNilai = function (v) { return v === undefined || v === null ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v)); };
+CC.kosong = function (v) { return v === undefined || v === null || (typeof v === 'object' ? Object.keys(v).length === 0 : String(v).trim() === ''); };   // '', [], {} = tidak diisi
+CC.teksStabil = function (v) {   // seperti teksNilai, tetapi urutan kunci objek tidak berpengaruh
+  var urut = function (x) { if (Array.isArray(x)) return x.map(urut); if (x && typeof x === 'object') { var o = {}; Object.keys(x).sort().forEach(function (k) { o[k] = urut(x[k]); }); return o; } return x; };
+  return v !== null && typeof v === 'object' ? JSON.stringify(urut(v)) : CC.teksNilai(v);
 };
 
 /* ---------------------------------------------------------------- ATURAN PRD
@@ -304,7 +313,7 @@ aksi('data.snapshot', { roles: SEMUA, fn: function (ctx) {
 aksi('data.versi', { roles: SEMUA, fn: function () { return { versi: CC.env.versiData() }; } });
 
 /* ---- simpan generik (Principal). Koleksi dengan aturan khusus memakai aksi sendiri. */
-var KHUSUS = { tasks: 'task.simpan', papers: 'paper.simpan', people: 'orang.simpan', settings: 'setelan.simpan', assessments: 'asesmen.simpan', assessment_results: 'asesmen.simpan', AntrianNotif: '-', LogAudit: '-' };
+var KHUSUS = { tasks: 'task.simpan', papers: 'paper.simpan', people: 'orang.simpan', settings: 'setelan.simpan', assessments: 'asesmen.simpan', assessment_results: 'asesmen.simpan', AntrianNotif: '-', LogAudit: '-', import_log: '-', change_history: '-' };
 aksi('ent.simpan', { roles: P, tulis: true, fn: function (ctx, p) {
   var t = p.t, s = CC.SKEMA[t];
   if (!s || KHUSUS[t]) throw CC.galat('VALIDATION', 'Koleksi ini disimpan lewat aksi khusus.');
@@ -715,20 +724,393 @@ aksi('migrasi.impor', { roles: P, tulis: true, fn: function (ctx, p) {
   return kering ? kerja() : CC.env.lock(kerja);
 } });
 
+/* ---------------------------------------------------------------- IMPORT CENTER (v1.4.0, PRD Bab 5)
+ * Satu mekanisme impor untuk semua modul: paket pertukaran standar → periksa (pratinjau per baris,
+ * tanpa menulis) → simpan baris yang disetujui → riwayat import_log + jurnal pembatalan.
+ * Status baris: Baru, Ubah, Sama, Galat, Ganda (duplikat dalam paket), Lewat (tidak diproses
+ * pada mode ini atau tidak dicentang), Hapus (hanya mode Replace).                                */
+CC.FORMAT_PAKET = 1;
+CC.MODE_IMPOR = ['Create', 'Update', 'Append', 'Replace'];
+CC.URUT_IMPOR = ['people', 'projects', 'courses', 'papers', 'concepts', 'milestones', 'offerings', 'tasks', 'journal', 'checkpoints', 'project_papers', 'concept_items', 'learning', 'inbox', 'documents', 'assessments', 'assessment_results', 'submissions', 'project_meta'];
+CC.normTeks = function (v) { var t = CC.teksNilai(v).toLowerCase().replace(/\s+/g, ' ').trim(); return t === CC.KOSONG ? '' : t; };   // placeholder [.........] tidak pernah dipakai sebagai kunci
+/* Kunci alami: dipakai untuk mengenali baris yang sama walaupun ID-nya berbeda atau tidak ada. */
+CC.KUNCI_ALAMI = {
+  projects: function (r) { return CC.normTeks(r.nama); },
+  milestones: function (r) { return r.projectId && CC.normTeks(r.nama) ? r.projectId + '|' + CC.normTeks(r.nama) : ''; },
+  tasks: function (r) { return r.projectId && CC.normTeks(r.nama) ? r.projectId + '|' + CC.normTeks(r.nama) : ''; },
+  journal: function (r) { return r.projectId && CC.normTeks(r.isi) ? r.projectId + '|' + r.tanggal + '|' + CC.normTeks(r.isi) : ''; },
+  checkpoints: function (r) { return r.projectId && CC.normTeks(r.posisi) ? r.projectId + '|' + r.tanggal + '|' + CC.normTeks(r.posisi) : ''; },
+  papers: function (r) { var d = CC.u.normDoi(r.doi); return d ? 'doi:' + d : (r.title ? 'judul:' + CC.u.kunciJudul(r.title, r.year) : ''); },
+  project_papers: function (r) { return r.projectId && r.paperId ? r.projectId + '|' + r.paperId : ''; },
+  concepts: function (r) { return CC.normTeks(r.namaBaku); },
+  concept_items: function (r) { var i = CC.u.obj(r.isi) || {}; var j = i.soal || i.judul || ''; return r.conceptId && j ? r.conceptId + '|' + r.jenis + '|' + CC.normTeks(j) : ''; },
+  learning: function (r) { return r.conceptId ? r.conceptId + '|' + r.tanggal + '|' + r.jenis + '|' + CC.normTeks(r.catatan) : ''; },
+  inbox: function (r) { return CC.normTeks(r.isi); },
+  courses: function (r) { return CC.normTeks(r.kode); },
+  offerings: function (r) { return r.courseId && r.semester ? r.courseId + '|' + CC.normTeks(r.semester) + '|' + CC.normTeks(r.kelas) : ''; },
+  assessments: function (r) { return r.offeringId && r.judul ? r.offeringId + '|' + CC.normTeks(r.judul) + '|' + r.tanggal : ''; },
+  assessment_results: function (r) { return r.asesmenId && r.nim ? r.asesmenId + '|' + CC.normTeks(r.nim) : ''; },
+  people: function (r) { return CC.normTeks(r.username); },
+  documents: function (r) { return r.tautan ? 'url:' + CC.normTeks(r.tautan) : (r.judul ? r.pemilikId + '|' + CC.normTeks(r.judul) : ''); },
+  submissions: function (r) { return r.taskId && r.personId ? r.taskId + '|' + r.personId + '|' + CC.normTeks(r.tautan) : ''; },
+  project_meta: function (r) { return r.projectId && r.kunci ? r.projectId + '|' + r.kunci : ''; }
+};
+/* Templat impor tahap 1. Templat modul lain (RPS, konsep-bidang, kegiatan, jadwal) ditambahkan pada tahapnya. */
+CC.TEMPLAT = {
+  umum: { label: 'Paket KELINDAN (semua koleksi)', modul: 'umum', koleksi: CC.KOLEKSI_DATA,
+    kunci: 'ID, atau kunci alami tiap koleksi', alias: {} },
+  'paper-ekstraksi': { label: 'Paper beserta hasil ekstraksi', modul: 'library', koleksi: ['papers', 'project_papers'],
+    kunci: 'DOI, atau judul + tahun yang dinormalkan',
+    alias: { papers: { judul: 'title', penulis: 'authors', tahun: 'year', jurnal: 'venue', sitasi: 'citation', masalah: 'problem', metode: 'method', teori: 'theory', temuan: 'findings', konteks: 'context', keterbatasan: 'limitations', ringkasan: 'summary' } } }
+};
+CC.promptTemplat = function (nama) {
+  var tp = CC.TEMPLAT[nama] || CC.TEMPLAT.umum, kol = {};
+  tp.koleksi.forEach(function (t) { kol[t] = CC.SKEMA[t].kolom.filter(function (k) { return ['dibuat', 'diperbarui'].indexOf(k) < 0; }); });
+  var contoh = { app: 'KELINDAN', format: 'pertukaran', versiFormat: CC.FORMAT_PAKET, versiSkema: CC.VERSI_SKEMA, modul: tp.modul, templat: nama, sumber: 'AI eksternal: [nama alat]', dibuat: '[waktu ISO 8601]', koleksi: {}, catatan: [] };
+  tp.koleksi.forEach(function (t) { contoh.koleksi[t] = []; });
+  return 'Anda membantu menyiapkan data untuk aplikasi KELINDAN. Jawab HANYA dengan satu blok JSON, tanpa penjelasan lain.\n\n' +
+    'Aturan:\n1. Ikuti struktur paket di bawah persis. Isi "sumber" dengan nama alat AI yang Anda pakai.\n' +
+    '2. Setiap baris baru boleh diberi "ref" sementara (mis. "p1"), dan baris lain dalam paket yang sama boleh menunjuknya lewat kolom ID induk (mis. "projectId": "p1").\n' +
+    '3. Bila baris sudah ada di KELINDAN (ada ID dari berkas ekspor), pertahankan ID itu.\n' +
+    '4. Nilai yang tidak diketahui ditulis sebagai string kosong "". JANGAN menebak angka, tanggal, DOI, nama penulis, atau rujukan.\n' +
+    '5. Tanggal ditulis YYYY-MM-DD.\n6. Bagian sumber yang tidak terbaca dicatat di larik "catatan".\n\n' +
+    'Kolom yang dikenali per koleksi:\n' + Object.keys(kol).map(function (t) { return '- ' + t + ': ' + kol[t].join(', '); }).join('\n') +
+    '\n\nKunci duplikat templat ini: ' + tp.kunci + '.\n\nStruktur paket:\n' + JSON.stringify(contoh, null, 2) + '\n\nData yang harus diolah:\n[tempel teks atau berkas Anda di sini]';
+};
+/* Normalisasi isi berkas → { meta, koleksi }. Berkas ekspor v1.3.0 (tanpa "format") tetap diterima. */
+CC.bacaPaket = function (m) {
+  if (!m || typeof m !== 'object' || !m.koleksi || typeof m.koleksi !== 'object' || Array.isArray(m.koleksi)) throw CC.galat('VALIDATION', 'Berkas bukan paket KELINDAN: kunci "koleksi" tidak ditemukan.');
+  var lama = m.format !== 'pertukaran';
+  if (Number(m.versiSkema) > CC.VERSI_SKEMA) throw CC.galat('VALIDATION', 'Paket berasal dari versi skema yang lebih baru (' + m.versiSkema + '). Perbarui aplikasi dulu.');
+  return { meta: { format: lama ? 'ekspor lama (v1.3.0 atau sebelumnya)' : 'pertukaran v' + (m.versiFormat || 1), versiSkema: m.versiSkema || '', modul: m.modul || (lama ? 'umum' : ''), templat: m.templat || 'umum', sumber: String(m.sumber || (lama ? 'KELINDAN' : '')).slice(0, 200), dibuat: m.dibuat || m.diekspor || '', catatan: CC.u.arr(m.catatan).map(String).slice(0, 50) }, koleksi: m.koleksi };
+};
+CC.hakImpor = function (me, t, mode) {
+  if (me.peran === 'principal') return '';
+  if (mode === 'Replace') return 'Mode Replace hanya untuk Principal.';
+  return t === 'inbox' && mode === 'Create' ? '' : 'Peran Anda tidak memiliki hak menulis koleksi ' + t + ' lewat impor.';
+};
+/* Inti: susun rencana impor. Hanya membaca. lewati = daftar kunci baris yang tidak dicentang. */
+CC.rencanaImpor = function (me, paket, opsi) {
+  opsi = opsi || {};
+  var mode = CC.MODE_IMPOR.indexOf(opsi.mode) > -1 ? opsi.mode : 'Create', lewati = {}, tp = CC.TEMPLAT[opsi.templat] || CC.TEMPLAT.umum;
+  CC.u.arr(opsi.lewati).forEach(function (k) { lewati[k] = 1; });
+  var baris = [], catatan = [], kolomAsing = {}, idMap = {}, db = {}, dbIdx = {}, dbKunci = {}, rencana = {}, hariIni = CC.u.hariIni();
+  var koleksi = paket.koleksi || {};
+  Object.keys(koleksi).forEach(function (t) {
+    if (CC.KOLEKSI_DATA.indexOf(t) < 0) catatan.push('Koleksi "' + t + '" tidak dikenal atau koleksi sistem; dilewati.');
+    else if (tp.koleksi.indexOf(t) < 0) catatan.push('Koleksi "' + t + '" di luar templat ' + (opsi.templat || 'umum') + '; dilewati.');
+    else if (!Array.isArray(koleksi[t])) catatan.push('Koleksi "' + t + '" bukan larik baris; dilewati.');
+  });
+  var ambilDb = function (t) {
+    if (db[t]) return db[t];
+    var s = CC.SKEMA[t], f = CC.KUNCI_ALAMI[t]; db[t] = CC.semua(t); dbIdx[t] = {}; dbKunci[t] = {};
+    db[t].forEach(function (r) { dbIdx[t][r[s.pk]] = r; var k = f ? f(r) : ''; if (k && !dbKunci[t][k]) dbKunci[t][k] = r[s.pk]; });
+    return db[t];
+  };
+  var petakan = function (ke, v) { if (v === '' || v === undefined || v === null) return v; var m = idMap[ke]; return m && m[String(v)] !== undefined ? m[String(v)] : v; };
+  var nomor = {};
+  var idBaru = function (t, pakai) {
+    var s = CC.SKEMA[t];
+    if (nomor[t] === undefined) { nomor[t] = 0; ambilDb(t).forEach(function (r) { var m = String(r[s.pk] || '').match(/(\d+)$/); if (m && String(r[s.pk]).indexOf(s.prefix) === 0) nomor[t] = Math.max(nomor[t], +m[1]); }); }
+    var id; do { nomor[t]++; id = s.prefix + ('000' + nomor[t]).slice(-4); } while (dbIdx[t][id] || pakai[id]);
+    return id;
+  };
+  var REL = {}; CC.RELASI.forEach(function (r) { (REL[r[0]] = REL[r[0]] || []).push(r); });
+  CC.URUT_IMPOR.forEach(function (t) {
+    if (!Array.isArray(koleksi[t]) || tp.koleksi.indexOf(t) < 0) return;
+    var s = CC.SKEMA[t], f = CC.KUNCI_ALAMI[t], alias = (tp.alias || {})[t] || {}, dipakai = {}, kunciPaket = {}, asing = {};
+    ambilDb(t); idMap[t] = idMap[t] || {}; rencana[t] = [];
+    koleksi[t].forEach(function (mentah, i) {
+      var b = { t: t, i: i, kunci: t + ':' + i, id: '', ref: '', status: '', alasan: '', kolom: [], label: '' };
+      baris.push(b);
+      if (!mentah || typeof mentah !== 'object' || Array.isArray(mentah)) { b.status = 'Galat'; b.alasan = 'Baris bukan objek JSON.'; return; }
+      var row = {};
+      Object.keys(mentah).forEach(function (k) {
+        var kk = alias[k] || k;
+        if (kk === 'ref' || kk === 'id') return;
+        if (s.kolom.indexOf(kk) < 0) { asing[k] = 1; return; }
+        row[kk] = mentah[k];
+      });
+      if (mentah.id !== undefined && row[s.pk] === undefined) row[s.pk] = mentah.id;
+      b.ref = CC.teksNilai(mentah.ref);
+      Object.keys(row).forEach(function (k) { row[k] = CC.nilaiKolom(s, k, row[k]); });
+      if (t === 'papers' && row.doi) row.doi = CC.u.normDoi(row.doi);
+      if (t === 'inbox' && me.peran !== 'principal') row.pemilikId = me.personId;
+      (REL[t] || []).forEach(function (rl) { var k = rl[1]; if (row[k] === undefined || rl[2] === t) return; row[k] = rl[4] ? CC.u.arr(row[k]).map(function (v) { return petakan(rl[2], v); }) : petakan(rl[2], row[k]); });
+      if (t === 'documents' && row.pemilikId && CC.SKEMA[row.pemilikJenis]) row.pemilikId = petakan(row.pemilikJenis, row.pemilikId);
+      if (t === 'people' && row.cakupan) row.cakupan = CC.u.arr(row.cakupan).map(function (c) { return /^OFR/.test(c) ? petakan('offerings', c) : petakan('projects', petakan('offerings', c)); });
+      var idPaket = row[s.pk] !== undefined ? String(row[s.pk]) : '';
+      var kAlami = f ? f(row) : '';
+      var cocok = (idPaket && dbIdx[t][idPaket]) ? idPaket : (kAlami && dbKunci[t][kAlami]) || '';
+      b.label = CC.teksNilai(row.nama || row.title || row.namaBaku || row.judul || row.isi || row.posisi || row.kode || kAlami || idPaket).slice(0, 90);
+      if ((idPaket && dipakai[idPaket]) || (kAlami && kunciPaket[kAlami]) || (b.ref && idMap[t]['ref:' + b.ref] !== undefined)) {
+        var asal = (idPaket && dipakai[idPaket]) || (kAlami && kunciPaket[kAlami]) || '';
+        b.status = 'Ganda'; b.alasan = 'Duplikat baris lain di paket' + (asal ? ' (' + asal + ')' : '') + '.'; b.id = cocok || idPaket; return;
+      }
+      var id = cocok || idPaket || idBaru(t, dipakai);
+      b.id = id; dipakai[id] = b.kunci; if (kAlami) kunciPaket[kAlami] = b.kunci;
+      if (idPaket) idMap[t][idPaket] = id;
+      if (b.ref) { idMap[t][b.ref] = id; idMap[t]['ref:' + b.ref] = id; }
+      if (!b.label) b.label = id;
+      rencana[t].push({ b: b, row: row, lama: cocok ? dbIdx[t][cocok] : null });
+    });
+    if (Object.keys(asing).length) kolomAsing[t] = Object.keys(asing);
+  });
+  /* rujukan ke diri sendiri (tasks.dependsOn) dipetakan setelah semua ID koleksi itu diketahui */
+  Object.keys(rencana).forEach(function (t) { (REL[t] || []).forEach(function (rl) { if (rl[2] !== t) return; rencana[t].forEach(function (x) { if (x.row[rl[1]] !== undefined) x.row[rl[1]] = rl[4] ? CC.u.arr(x.row[rl[1]]).map(function (v) { return petakan(t, v); }) : petakan(t, x.row[rl[1]]); }); }); });
+  /* status menurut mode + validasi isi */
+  var anak = function (t) { return (REL[t] || []).some(function (rl) { return rl[3] && !rl[4] && rl[2] !== t; }); };
+  Object.keys(rencana).forEach(function (t) {
+    var s = CC.SKEMA[t];
+    rencana[t].forEach(function (x) {
+      var b = x.b, hak = CC.hakImpor(me, t, mode);
+      if (hak) { b.status = 'Galat'; b.alasan = hak; return; }
+      if (x.lama) {
+        var patch = {};
+        if (t === 'assessments' && Array.isArray(x.row.butir)) {   // paket ekspor bawaan tidak membawa kunci jawaban: kunci lama dipertahankan
+          var kunciLama = {}; CC.u.arr(x.lama.butir).forEach(function (bt) { if (bt && bt.kode) kunciLama[bt.kode] = bt.kunci; });
+          x.row.butir = x.row.butir.map(function (bt) { return bt && bt.kunci === undefined && kunciLama[bt.kode] !== undefined ? Object.assign({}, bt, { kunci: kunciLama[bt.kode] }) : bt; });
+        }
+        Object.keys(x.row).forEach(function (k) { if (k === s.pk || k === 'dibuat' || k === 'diperbarui') return; if (CC.kosong(x.row[k])) return; if (CC.teksStabil(x.row[k]) !== CC.teksStabil(x.lama[k])) patch[k] = x.row[k]; });
+        if (t === 'people') ['peran', 'aktif', 'username'].forEach(function (k) { if (patch[k] !== undefined) { delete patch[k]; b.alasan = 'Kolom akun (peran, aktif, username) diubah di Team Workspace, bukan lewat impor. '; } });
+        x.patch = patch; b.kolom = Object.keys(patch);
+        if (!b.kolom.length) { b.status = 'Sama'; b.alasan += 'Isi sama dengan data di KELINDAN.'; return; }
+        if (mode === 'Create' || mode === 'Append') { b.status = 'Lewat'; b.alasan = 'Sudah ada di KELINDAN (beda di kolom ' + b.kolom.join(', ') + '). Pakai mode Update untuk mengubahnya.'; return; }
+        b.status = 'Ubah'; x.gabung = Object.assign({}, x.lama, patch);
+      } else {
+        if (mode === 'Update') { b.status = 'Lewat'; b.alasan = 'Belum ada di KELINDAN; mode Update hanya mengubah baris lama.'; return; }
+        if (mode === 'Append' && !anak(t)) { b.status = 'Lewat'; b.alasan = 'Mode Append hanya menambah baris anak pada induk yang sudah ada.'; return; }
+        var baru = {}; s.kolom.forEach(function (k) { baru[k] = x.row[k] !== undefined ? x.row[k] : CC.nilaiKolom(s, k, ''); });
+        baru[s.pk] = b.id;
+        if (t === 'projects') { if (!baru.status) baru.status = 'Aktif'; if (!baru.modulAktif.length) baru.modulAktif = CC.MODUL[baru.jenis] || []; }
+        if (t === 'tasks' && !baru.status) baru.status = 'Belum';
+        if (t === 'people' && baru.peran === 'principal') { b.status = 'Galat'; b.alasan = 'Akun Principal tidak dapat dibuat lewat impor.'; return; }
+        if (s.kolom.indexOf('dibuat') > -1 && !baru.dibuat) baru.dibuat = t === 'projects' ? hariIni : CC.u.stempel();
+        b.status = 'Baru'; x.gabung = baru; b.kolom = Object.keys(x.row).filter(function (k) { return !CC.kosong(x.row[k]); });
+      }
+      if (lewati[b.kunci]) { b.status = 'Lewat'; b.alasan = 'Tidak dicentang.'; return; }
+      var g = CC.validasi(t, t === 'tasks' && !x.gabung.taskId ? Object.assign({}, x.gabung, { taskId: '__baru__' }) : x.gabung);
+      if (g) { b.status = 'Galat'; b.alasan = Object.keys(g).map(function (k) { return g[k]; }).join(' '); }
+    });
+  });
+  /* cek relasi: rujukan harus ada di KELINDAN atau di baris paket yang ikut disimpan; diulang sampai stabil */
+  var tulisId = function (t) { var o = {}; (rencana[t] || []).forEach(function (x) { if (x.b.status === 'Baru' || x.b.status === 'Ubah' || x.b.status === 'Sama' || (x.lama && x.b.status === 'Lewat')) o[x.b.id] = 1; }); return o; };
+  var ubahLagi = true, putaran = 0;
+  while (ubahLagi && putaran++ < 10) {
+    ubahLagi = false; var ada = {};
+    CC.KOLEKSI_DATA.forEach(function (t) { ada[t] = tulisId(t); });
+    Object.keys(rencana).forEach(function (t) {
+      rencana[t].forEach(function (x) {
+        var b = x.b; if (b.status !== 'Baru' && b.status !== 'Ubah') return;
+        var masalah = [];
+        (REL[t] || []).forEach(function (rl) {
+          var k = rl[1], ke = rl[2], v = x.gabung[k], nilai = rl[4] ? CC.u.arr(v) : [v];
+          if (rl[3] && !rl[4] && !v) { masalah.push(k + ' wajib diisi'); return; }
+          nilai.forEach(function (n) { if (n && !(ambilDb(ke) && dbIdx[ke][n]) && !ada[ke][n]) masalah.push(k + ' ' + n + ' tidak ada di KELINDAN maupun di paket'); });
+          if (mode === 'Append' && b.status === 'Baru' && rl[3] && !rl[4] && v && !dbIdx[ke][v]) masalah.push('induk ' + k + ' ' + v + ' harus sudah ada di KELINDAN (mode Append)');
+        });
+        if (t === 'documents' && x.gabung.pemilikId && CC.SKEMA[x.gabung.pemilikJenis] && !(ambilDb(x.gabung.pemilikJenis) && dbIdx[x.gabung.pemilikJenis][x.gabung.pemilikId]) && !(ada[x.gabung.pemilikJenis] || {})[x.gabung.pemilikId]) masalah.push('pemilikId ' + x.gabung.pemilikId + ' tidak ada');
+        if (masalah.length) { b.status = 'Galat'; b.alasan = 'Relasi yatim: ' + masalah.join('; ') + '.'; ubahLagi = true; }
+      });
+    });
+  }
+  /* dependensi tugas tidak boleh melingkar */
+  if (rencana.tasks) {
+    var semuaT = ambilDb('tasks').map(function (r) { return r; }), peta = {};
+    semuaT.forEach(function (r) { peta[r.taskId] = r; });
+    rencana.tasks.forEach(function (x) { if (x.b.status === 'Baru' || x.b.status === 'Ubah') peta[x.b.id] = x.gabung; });
+    var daftarT = Object.keys(peta).map(function (k) { return peta[k]; });
+    rencana.tasks.forEach(function (x) { if (x.b.status !== 'Baru' && x.b.status !== 'Ubah') return; var m = CC.cekDependensi(x.gabung, daftarT); if (m) { x.b.status = 'Galat'; x.b.alasan = m; } });
+  }
+  /* mode Replace: baris lama dalam lingkup induk yang ada di paket, tetapi tidak ada di paket, diganti */
+  var hapus = [];
+  if (mode === 'Replace') {
+    if (me.peran !== 'principal') catatan.push('Mode Replace hanya untuk Principal.');
+    else Object.keys(rencana).forEach(function (t) {
+      var s = CC.SKEMA[t], rl = (REL[t] || []).filter(function (r) { return r[3] && !r[4] && r[2] !== t; })[0];
+      if (!rl) { catatan.push('Koleksi ' + t + ' tidak punya induk wajib; Replace diperlakukan sebagai Create + Update.'); return; }
+      var lingkup = {}, diPaket = {};
+      rencana[t].forEach(function (x) { if (x.b.status !== 'Galat' && x.b.status !== 'Ganda') { if (x.gabung && x.gabung[rl[1]]) lingkup[x.gabung[rl[1]]] = 1; else if (x.lama) lingkup[x.lama[rl[1]]] = 1; } diPaket[x.b.id] = 1; });
+      ambilDb(t).forEach(function (r) {
+        if (!lingkup[r[rl[1]]] || diPaket[r[s.pk]]) return;
+        var b = { t: t, i: -1, kunci: 'x:' + t + ':' + r[s.pk], id: r[s.pk], ref: '', status: 'Hapus', alasan: 'Ada di KELINDAN untuk ' + rl[1] + ' ' + r[rl[1]] + ' tetapi tidak ada di paket.', kolom: [], label: CC.teksNilai(r.nama || r.title || r.judul || r.isi || r[s.pk]).slice(0, 90) };
+        baris.push(b);
+        if (lewati[b.kunci]) { b.status = 'Lewat'; b.alasan = 'Tidak dicentang; baris lama dipertahankan.'; return; }
+        hapus.push({ t: t, id: r[s.pk], b: b });
+      });
+    });
+    /* baris yang masih dirujuk data lain (di luar yang ikut diganti) tidak dihapus */
+    var akanHapus = {}; hapus.forEach(function (h) { akanHapus[h.t + ':' + h.id] = 1; });
+    hapus = hapus.filter(function (h) {
+      var dirujuk = '';
+      CC.RELASI.forEach(function (rl) {
+        if (dirujuk || rl[2] !== h.t) return;
+        ambilDb(rl[0]).some(function (r) { var pk = CC.SKEMA[rl[0]].pk; if (akanHapus[rl[0] + ':' + r[pk]]) return false; var v = rl[4] ? CC.u.arr(r[rl[1]]) : [r[rl[1]]]; if (v.indexOf(h.id) > -1) { dirujuk = rl[0] + ' ' + r[pk]; return true; } return false; });
+      });
+      if (dirujuk) { h.b.status = 'Lewat'; h.b.alasan = 'Masih dirujuk oleh ' + dirujuk + '; tidak dihapus.'; return false; }
+      return true;
+    });
+  }
+  var ringkasan = {}, total = { Baru: 0, Ubah: 0, Sama: 0, Galat: 0, Ganda: 0, Lewat: 0, Hapus: 0 };
+  baris.forEach(function (b) { var r = ringkasan[b.t] = ringkasan[b.t] || { Baru: 0, Ubah: 0, Sama: 0, Galat: 0, Ganda: 0, Lewat: 0, Hapus: 0 }; r[b.status]++; total[b.status]++; });
+  var tulis = { insert: [], update: [], remove: hapus.map(function (h) { return { t: h.t, id: h.id }; }) };
+  Object.keys(rencana).forEach(function (t) { rencana[t].forEach(function (x) {
+    if (x.b.status === 'Baru') tulis.insert.push({ t: t, row: x.gabung });
+    else if (x.b.status === 'Ubah') tulis.update.push({ t: t, id: x.b.id, patch: x.patch });
+  }); });
+  return { mode: mode, baris: baris, ringkasan: ringkasan, total: total, kolomAsing: kolomAsing, catatan: catatan, tulis: tulis };
+};
+CC.ringkasRencana = function (r, meta) {   // bentuk yang dikirim ke peramban (tanpa isi baris)
+  return { meta: meta, mode: r.mode, ringkasan: r.ringkasan, total: r.total, kolomAsing: r.kolomAsing, catatan: r.catatan, baris: r.baris.slice(0, 3000), terpotong: r.baris.length > 3000 ? r.baris.length : 0 };
+};
+aksi('impor.periksa', { roles: SEMUA, fn: function (ctx, p) {
+  var pk = CC.bacaPaket(p.paket);
+  return CC.ringkasRencana(CC.rencanaImpor(ctx.me, pk, { mode: p.mode, templat: p.templat || pk.meta.templat, lewati: p.lewati }), pk.meta);
+} });
+CC.POLA_JEJAK = /^kelindan-impor-IMP\d+-.*\.json$/;
+aksi('impor.terapkan', { roles: SEMUA, tulis: true, fn: function (ctx, p) {
+  var pk = CC.bacaPaket(p.paket), mode = CC.MODE_IMPOR.indexOf(p.mode) > -1 ? p.mode : 'Create', templat = p.templat || pk.meta.templat;
+  if (mode === 'Replace' && ctx.me.peran !== 'principal') throw CC.galat('FORBIDDEN', 'Mode Replace hanya untuk Principal.');
+  if (!CC.env.cadangan) throw CC.galat('VALIDATION', 'Penyimpanan jurnal impor tidak tersedia.');
+  var cad = null;
+  if (mode === 'Replace') cad = CC.cadangkan(ctx.me, 'sebelum-impor');   // PRD Tabel modeImpor: cadangan dibuat lebih dulu
+  var hasil = {};
+  return CC.env.lock(function () {
+    var r = CC.rencanaImpor(ctx.me, pk, { mode: mode, templat: templat, lewati: p.lewati });   // diulang di dalam kunci: data terbaru
+    var n = r.tulis.insert.length + r.tulis.update.length + r.tulis.remove.length;
+    if (!n) throw CC.galat('VALIDATION', 'Tidak ada baris yang akan disimpan. Periksa status pratinjau.');
+    var imporId = CC.idBaru('import_log'), jejak = { app: 'KELINDAN', jenis: 'jejak-impor', imporId: imporId, versiSkema: CC.VERSI_SKEMA, dibuat: CC.u.stempel(), mode: mode, insert: [], update: [], remove: [] }, kini = CC.u.stempel();
+    r.tulis.remove.forEach(function (h) { var lama = CC.env.db.get(h.t, h.id); if (!lama) return; jejak.remove.push({ t: h.t, row: CC.rapikan(h.t, lama) }); CC.hapusBaris(h.t, h.id, hasil); });
+    r.tulis.update.forEach(function (u) {
+      var lama = CC.ambil(u.t, u.id), s = CC.SKEMA[u.t], patch = Object.assign({}, u.patch), sebelum = {};
+      if (s.kolom.indexOf('diperbarui') > -1) patch.diperbarui = kini;
+      Object.keys(patch).forEach(function (k) { sebelum[k] = lama[k]; });
+      CC.env.db.update(u.t, u.id, patch);
+      jejak.update.push({ t: u.t, id: u.id, lama: sebelum, baru: CC.rapikan(u.t, Object.assign({}, lama, patch)) });
+      var hb = hasil.ubah = hasil.ubah || {}; (hb[u.t] = hb[u.t] || []).push(CC.ambil(u.t, u.id));
+    });
+    r.tulis.insert.forEach(function (x) {
+      var s = CC.SKEMA[x.t], row = Object.assign({}, x.row);
+      if (s.kolom.indexOf('diperbarui') > -1) row.diperbarui = kini;
+      CC.env.db.insert(x.t, [row]);
+      jejak.insert.push({ t: x.t, row: CC.rapikan(x.t, row) });
+      var hb = hasil.ubah = hasil.ubah || {}; (hb[x.t] = hb[x.t] || []).push(CC.ambil(x.t, row[s.pk]));
+    });
+    var nama = 'kelindan-impor-' + imporId + '-' + kini.replace(/[^\dT]/g, '').replace('T', '-').slice(0, 13) + '.json';
+    var f = CC.env.cadangan.simpan(nama, JSON.stringify(jejak));
+    var log = { imporId: imporId, waktu: kini, personId: ctx.me.personId, modul: pk.meta.modul || (CC.TEMPLAT[templat] || {}).modul || '', templat: templat, sumber: pk.meta.sumber, mode: mode,
+      jumlahBaru: r.total.Baru, jumlahUbah: r.total.Ubah, jumlahLewat: r.total.Lewat + r.total.Sama + r.total.Ganda, jumlahGalat: r.total.Galat, jumlahHapus: jejak.remove.length,
+      grupImpor: imporId, berkasJejak: f.id, cadangan: cad ? cad.nama : '', dibatalkanPada: '', dibatalkanOleh: '', catatan: r.catatan.concat(pk.meta.catatan).join(' | ').slice(0, 2000) };
+    CC.env.db.insert('import_log', [log]);
+    hasil.impor = CC.rapikan('import_log', log); hasil.ringkasan = CC.ringkasRencana(r, pk.meta); hasil.ringkasan.baris = [];
+    hasil.cadangan = cad;
+    return hasil;
+  });
+} });
+aksi('impor.riwayat', { roles: SEMUA, fn: function (ctx) {
+  var rows = CC.semua('import_log').filter(function (r) { return ctx.me.peran === 'principal' || r.personId === ctx.me.personId; });
+  rows.sort(function (a, b) { return String(b.waktu).localeCompare(String(a.waktu)); });
+  return { baris: rows.slice(0, 200) };
+} });
+aksi('impor.batalkan', { roles: SEMUA, tulis: true, fn: function (ctx, p) {
+  var log = CC.ambil('import_log', p.imporId);
+  if (!log) throw CC.galat('VALIDATION', 'Riwayat impor tidak ditemukan.');
+  if (ctx.me.peran !== 'principal' && log.personId !== ctx.me.personId) throw CC.galat('FORBIDDEN', 'Hanya Principal atau pengimpor yang dapat membatalkan impor ini.');
+  if (log.dibatalkanPada) throw CC.galat('VALIDATION', 'Impor ini sudah dibatalkan pada ' + log.dibatalkanPada + '.');
+  var j; try { j = JSON.parse(CC.env.cadangan.baca(log.berkasJejak)); } catch (e) { throw CC.galat('VALIDATION', 'Jurnal impor tidak terbaca, sehingga impor ini tidak dapat dibatalkan otomatis. Pulihkan dari cadangan bila perlu.'); }
+  if (!j || j.imporId !== log.imporId) throw CC.galat('VALIDATION', 'Jurnal impor tidak cocok dengan riwayat.');
+  var hasil = {};
+  return CC.env.lock(function () {
+    var beda = [], sama = function (t, a, b, kolom) { var s = CC.SKEMA[t]; return (kolom || s.kolom).every(function (k) { return CC.teksStabil(CC.nilaiKolom(s, k, a[k])) === CC.teksStabil(CC.nilaiKolom(s, k, b[k])); }); };
+    j.insert.forEach(function (x) { var pk = CC.SKEMA[x.t].pk, kini = CC.ambil(x.t, x.row[pk]); if (kini && !sama(x.t, kini, x.row)) beda.push(x.t + ' ' + x.row[pk]); });
+    j.update.forEach(function (u) { var kini = CC.ambil(u.t, u.id); if (!kini || !sama(u.t, kini, u.baru)) beda.push(u.t + ' ' + u.id); });
+    j.remove.forEach(function (x) { var pk = CC.SKEMA[x.t].pk; if (CC.env.db.get(x.t, x.row[pk])) beda.push(x.t + ' ' + x.row[pk] + ' (sudah dibuat lagi)'); });
+    if (beda.length) throw CC.galat('VALIDATION', 'Impor tidak dibatalkan karena ' + beda.length + ' baris hasil impor sudah diubah sesudahnya: ' + beda.slice(0, 8).join(', ') + (beda.length > 8 ? ', …' : '') + '. Ubah manual atau pulihkan dari cadangan.');
+    j.insert.slice().reverse().forEach(function (x) { CC.hapusBaris(x.t, x.row[CC.SKEMA[x.t].pk], hasil); });
+    j.update.forEach(function (u) { CC.env.db.update(u.t, u.id, u.lama); var hb = hasil.ubah = hasil.ubah || {}; (hb[u.t] = hb[u.t] || []).push(CC.ambil(u.t, u.id)); });
+    j.remove.forEach(function (x) { CC.env.db.insert(x.t, [x.row]); var hb = hasil.ubah = hasil.ubah || {}; (hb[x.t] = hb[x.t] || []).push(CC.ambil(x.t, x.row[CC.SKEMA[x.t].pk])); });
+    CC.env.db.update('import_log', log.imporId, { dibatalkanPada: CC.u.stempel(), dibatalkanOleh: ctx.me.personId });
+    hasil.info = 'Impor ' + log.imporId + ' dibatalkan: ' + j.insert.length + ' baris baru dihapus, ' + j.update.length + ' baris dikembalikan, ' + j.remove.length + ' baris dipulihkan.';
+    return hasil;
+  });
+} });
+
+/* ---------------------------------------------------------------- EKSPOR STANDAR (paket pertukaran)
+ * Disaring di server menurut peran. Bawaan TANPA data pribadi: nama/NIM dan hasil per mahasiswa,
+ * kunci jawaban, telepon, surel. Hanya Principal yang dapat menyertakannya, dengan pilihan eksplisit. */
+aksi('ekspor.paket', { roles: SEMUA, fn: function (ctx, p) {
+  var pr = ctx.me.peran === 'principal', pribadi = !!p.pribadi, kunciJ = !!p.kunciJawaban, catatan = [];
+  if ((pribadi || kunciJ) && !pr) throw CC.galat('FORBIDDEN', 'Data pribadi dan kunci jawaban hanya dapat diekspor Principal.');
+  var d = {}; CC.KOLEKSI_DATA.forEach(function (t) { d[t] = CC.semua(t); }); d = CC.saringSnapshot(ctx.me, d);
+  var pilih = CC.u.arr(p.koleksi).filter(function (t) { return CC.KOLEKSI_DATA.indexOf(t) > -1; }); if (!pilih.length) pilih = CC.KOLEKSI_DATA.slice();
+  var proyek = p.projectId || '', k = {};
+  pilih.forEach(function (t) {
+    var rows = (d[t] || []).slice();
+    if (proyek) {
+      if (t === 'projects') rows = rows.filter(function (r) { return r.projectId === proyek; });
+      else if (CC.SKEMA[t].kolom.indexOf('projectId') > -1) rows = rows.filter(function (r) { return r.projectId === proyek; });
+      else if (t === 'documents') rows = rows.filter(function (r) { return r.pemilikJenis === 'projects' && r.pemilikId === proyek; });
+      else if (t === 'papers') { var pp = {}; (d.project_papers || []).forEach(function (x) { if (x.projectId === proyek) pp[x.paperId] = 1; }); rows = rows.filter(function (r) { return pp[r.paperId]; }); }
+      else rows = [];
+    }
+    if (t === 'assessment_results' && !pribadi) { if (rows.length) catatan.push('assessment_results (' + rows.length + ' baris nilai per mahasiswa) tidak disertakan.'); rows = []; }
+    if (!pribadi && CC.KOLOM_PRIBADI[t]) rows = rows.map(function (r) { var o = Object.assign({}, r); CC.KOLOM_PRIBADI[t].forEach(function (c) { o[c] = CC.nilaiKolom(CC.SKEMA[t], c, ''); }); return o; });
+    if (t === 'people' && !pribadi) rows = rows.map(function (r) { return Object.assign({}, r, { username: '' }); });
+    if (t === 'assessments' && !kunciJ) rows = rows.map(function (r) { return Object.assign({}, r, { butir: CC.u.arr(r.butir).map(function (b) { var o = Object.assign({}, b); delete o.kunci; return o; }) }); });
+    k[t] = rows;
+  });
+  if (!pribadi) catatan.push('Tanpa data pribadi: nama lengkap, surel, telepon, nama pengguna, NIM, dan nilai per mahasiswa dikosongkan atau tidak disertakan.');
+  if (!kunciJ && pilih.indexOf('assessments') > -1) catatan.push('Kunci jawaban asesmen tidak disertakan.');
+  if (pribadi) catatan.push('PERHATIAN: paket ini memuat data pribadi. Jangan unggah ke layanan AI publik.');
+  return { app: 'KELINDAN', format: 'pertukaran', versiFormat: CC.FORMAT_PAKET, versiSkema: CC.VERSI_SKEMA, modul: p.modul || 'umum', templat: p.templat || 'umum', sumber: 'KELINDAN', dibuat: CC.u.stempel(), oleh: ctx.me.personId, lingkup: proyek ? { projectId: proyek } : {}, koleksi: k, catatan: catatan };
+} });
+
+/* ---------------------------------------------------------------- GERBANG MIGRASI (PRD 5.5)
+ * Tiga syarat sebelum migrasi modul: cadangan penuh ada, uji pulih (dry-run) cadangan itu lulus,
+ * dan pemeriksaan integritas tanpa galat. */
+aksi('sistem.gerbang', { roles: P, fn: function () {
+  var cad = CC.env.cadangan ? CC.env.cadangan.daftar() : [], log = CC.env.db.all('LogAudit');
+  var uji = log.filter(function (r) { return r.aksi === 'sistem.cadangan.ujiPulih'; }).sort(function (a, b) { return String(b.waktu).localeCompare(String(a.waktu)); })[0] || null;
+  var it = CC.integritas();
+  return { versiSkema: CC.VERSI_SKEMA, cadangan: cad[0] || null, ujiPulih: uji ? { waktu: uji.waktu, ringkasan: uji.ringkasan } : null, integritas: { galat: it.galat, peringatan: it.peringatan, diperiksa: it.diperiksa },
+    lulus: !!(cad.length && uji && it.galat === 0) };
+} });
+
 /* ---------------------------------------------------------------- AUDIT TRAIL
  * Setiap aksi tulis dicatat SATU baris di LogAudit: siapa, kapan, aksi, dan baris apa yang berubah
  * (koleksi, ID, nama kolom). NILAI tidak disimpan: log tidak boleh membocorkan isi data atau sandi.
  * Pencatatan terjadi di dalam kunci yang sama dengan perubahan, jadi log dan data selalu sejalan. */
+/* change_history (v1.4.0): untuk setiap perubahan isi, simpan nilai lama dan nilai baru per kolom.
+ * Kolom data pribadi (nama dan NIM mahasiswa, telepon, surel, jawaban dan skor per mahasiswa) tidak
+ * disimpan nilainya; yang tercatat hanya bahwa kolom itu berubah. Koleksi sistem tidak dicatat. */
+CC.KOLOM_PRIBADI = { people: ['namaLengkap', 'email', 'hp'], assessment_results: ['nim', 'nama', 'jawaban', 'skor', 'total', 'maks', 'persen', 'catatan'], assessments: ['identitas'] };
+CC.SAMAR = '[data pribadi]';
+CC.pribadi = function (t, k) { return (CC.KOLOM_PRIBADI[t] || []).indexOf(k) > -1; };
+CC.potong = function (v, n) { v = CC.teksNilai(v); return v.length > n ? v.slice(0, n) + '…' : v; };
+CC._urutRiwayat = 0;
+CC.idRiwayat = function () { CC._urutRiwayat = (CC._urutRiwayat + 1) % 1296; return 'RWY' + Date.now().toString(36).toUpperCase() + ('0' + CC._urutRiwayat.toString(36).toUpperCase()).slice(-2) + Math.floor(Math.random() * 1296).toString(36).toUpperCase(); };
 CC.denganAudit = function (me, aksiNama, fn) {
-  var dbA = CC.env.db, lockA = CC.env.lock, ops = [];
-  var catat = function (t, id, op, kolom) { if (CC.SKEMA[t] && CC.SKEMA[t].sistem) return; ops.push(t + ' ' + id + ' ' + op + (kolom && kolom.length ? ' [' + kolom.join(', ') + ']' : '')); };
+  var dbA = CC.env.db, lockA = CC.env.lock, ops = [], riwayat = [], kini = function () { return CC.u.stempel(); };
+  var sistem = function (t) { return !CC.SKEMA[t] || CC.SKEMA[t].sistem; };
+  var catat = function (t, id, op, kolom) { if (sistem(t)) return; ops.push(t + ' ' + id + ' ' + op + (kolom && kolom.length ? ' [' + kolom.join(', ') + ']' : '')); };
+  var rw = function (t, id, aksiR, kolom, lama, baru) { if (sistem(t)) return; riwayat.push({ riwayatId: CC.idRiwayat(), waktu: kini(), personId: me ? me.personId : '', aksiApp: aksiNama, koleksi: t, recordId: id, aksi: aksiR, kolom: kolom || '', nilaiLama: lama === undefined ? '' : lama, nilaiBaru: baru === undefined ? '' : baru }); };
+  var nilaiAman = function (t, k, v) { return CC.pribadi(t, k) ? (CC.teksNilai(v) === '' ? '' : CC.SAMAR) : CC.potong(v, 1000); };
   var dbW = {
     all: function (t) { return dbA.all(t); }, get: function (t, id) { return dbA.get(t, id); },
-    insert: function (t, rows) { var pk = (CC.SKEMA[t] || {}).pk; rows.forEach(function (r) { catat(t, r[pk], 'tambah'); }); return dbA.insert(t, rows); },
-    update: function (t, id, patch) { var lama = dbA.get(t, id) || {}, ubah = Object.keys(patch).filter(function (k) { return k !== 'diperbarui' && String(lama[k] === undefined ? '' : (typeof lama[k] === 'object' ? JSON.stringify(lama[k]) : lama[k])) !== String(typeof patch[k] === 'object' ? JSON.stringify(patch[k]) : patch[k]); }); if (ubah.length) catat(t, id, 'ubah', ubah); return dbA.update(t, id, patch); },
-    remove: function (t, id) { catat(t, id, 'hapus'); return dbA.remove(t, id); }
+    insert: function (t, rows) { var pk = (CC.SKEMA[t] || {}).pk; rows.forEach(function (r) { catat(t, r[pk], 'tambah'); rw(t, r[pk], 'tambah'); }); return dbA.insert(t, rows); },
+    update: function (t, id, patch) {
+      var lama = dbA.get(t, id) || {}, ubah = Object.keys(patch).filter(function (k) { return k !== 'diperbarui' && String(lama[k] === undefined ? '' : (typeof lama[k] === 'object' ? JSON.stringify(lama[k]) : lama[k])) !== String(typeof patch[k] === 'object' ? JSON.stringify(patch[k]) : patch[k]); });
+      if (ubah.length) { catat(t, id, 'ubah', ubah); ubah.forEach(function (k) { rw(t, id, 'ubah', k, nilaiAman(t, k, lama[k]), nilaiAman(t, k, patch[k])); }); }
+      return dbA.update(t, id, patch);
+    },
+    remove: function (t, id) {
+      var lama = dbA.get(t, id);
+      if (lama) { var o = {}; ((CC.SKEMA[t] || {}).kolom || []).forEach(function (k) { o[k] = CC.pribadi(t, k) ? (CC.teksNilai(lama[k]) === '' ? '' : CC.SAMAR) : lama[k]; }); rw(t, id, 'hapus', '', CC.potong(o, 2000), ''); }
+      catat(t, id, 'hapus'); return dbA.remove(t, id);
+    }
   };
   var tulisLog = function () {
+    if (riwayat.length) { dbA.insert('change_history', riwayat); riwayat = []; }
     if (!ops.length) return;
     var teks = ops.slice(0, 40).join('; ') + (ops.length > 40 ? '; … +' + (ops.length - 40) + ' perubahan lain' : '');
     dbA.insert('LogAudit', [{ logId: 'LOG' + Date.now().toString(36).toUpperCase() + Math.floor(Math.random() * 1296).toString(36).toUpperCase(), waktu: CC.u.stempel(), personId: me ? me.personId : '', nama: me ? me.nama : '', aksi: aksiNama, ringkasan: teks.slice(0, 4000), jumlah: ops.length }]);
@@ -738,6 +1120,15 @@ CC.denganAudit = function (me, aksiNama, fn) {
   CC.env.lock = function (f) { return lockA(function () { var r = f(); tulisLog(); return r; }); };
   try { return fn(); } finally { CC.env.db = dbA; CC.env.lock = lockA; }
 };
+aksi('riwayat.daftar', { roles: P, fn: function (ctx, p) {
+  var id = String(p.recordId || '').trim(), kol = p.koleksi || '', dari = p.dari || '', sampai = p.sampai || '';
+  var rows = CC.env.db.all('change_history').filter(function (r) {
+    var tg = String(r.waktu).slice(0, 10);
+    return (!id || r.recordId === id) && (!kol || r.koleksi === kol) && (!dari || tg >= dari) && (!sampai || tg <= sampai);
+  });
+  rows.sort(function (a, b) { return String(b.waktu).localeCompare(String(a.waktu)); });
+  return { total: rows.length, baris: rows.slice(0, Math.min(+p.maks || 300, 2000)).map(function (r) { return CC.rapikan('change_history', r); }) };
+} });
 aksi('sistem.audit', { roles: P, fn: function (ctx, p) {
   var dari = p.dari || '', sampai = p.sampai || '', orang = p.personId || '', q = String(p.cari || '').toLowerCase();
   var rows = CC.env.db.all('LogAudit').filter(function (r) {
@@ -820,7 +1211,7 @@ aksi('sistem.cadangan.pulihkan', { roles: P, tulis: true, tanpaAudit: true, fn: 
     Object.keys(r).forEach(function (k) { tot[k] += r[k]; });
   });
   var hasil = { dryRun: !!p.dryRun, sumber: { dibuat: isi.dibuat, label: isi.label, baris: isi.baris }, laporan: lap, total: tot };
-  if (p.dryRun) return hasil;
+  if (p.dryRun) { CC.catatSistem(ctx.me, 'sistem.cadangan.ujiPulih', 'Uji pulih (dry-run) lulus: cadangan ' + isi.dibuat + ' (' + isi.label + ', ' + isi.baris + ' baris) terbaca utuh.'); return hasil; }
   hasil.cadanganPengaman = CC.cadangkan(ctx.me, 'sebelum-pulih');      // titik balik bila pemulihan keliru
   CC.env.lock(function () {
     CC.KOLEKSI_CADANGAN.forEach(function (t) {
