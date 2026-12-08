@@ -4,6 +4,7 @@
  * login = 1 panggilan (login + boot + snapshot); F5 = 0 menunggu (snapshot tersimpan).
  * ==========================================================================*/
 var CFG = window.APP_CONFIG || {};
+var VERSI_APP = '1.4.0';   // versi aplikasi ditulis di sini (bukan di config.js), jadi config.js tidak perlu diubah saat naik versi
 var MODE_DEMO = !!CFG.DEMO || /[?&]demo\b/.test(location.search) || !CFG.GAS_URL || /XXXX/.test(CFG.GAS_URL);
 
 /* ------------------------------------------------ utilitas */

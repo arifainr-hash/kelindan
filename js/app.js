@@ -54,7 +54,7 @@ window.addEventListener('hashchange', function () { Router.tampilkan(); });
 var App = {
   mulai: function () {
     App.terapkanTema(localStorage.getItem('aos_tema') || 'sage');
-    if (MODE_DEMO) { var s = document.createElement('script'); s.src = 'js/demo.js?v=' + (CFG.VERSI || '1'); s.onload = App.lanjut; document.head.appendChild(s); }
+    if (MODE_DEMO) { var s = document.createElement('script'); s.src = 'js/demo.js?v=' + VERSI_APP; s.onload = App.lanjut; document.head.appendChild(s); }
     else App.lanjut();
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(function () { });
   },
