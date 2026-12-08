@@ -5,7 +5,7 @@
  *   server  → Kode.gs (Google Sheets)   ·   peramban → demo.js (memori lokal)
  * ==========================================================================*/
 var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
-CC.VERSI_SKEMA = 3;
+CC.VERSI_SKEMA = 4;
 
 /* ---------------------------------------------------------------- SKEMA
  * Satu koleksi = satu sheet (PRD Tabel 5). pk = kunci primer.
@@ -38,6 +38,10 @@ CC.SKEMA = {
     kolom: ['courseId', 'kode', 'nama', 'sks', 'cpl', 'cpmk', 'subCpmk', 'diperbarui'] },
   offerings: { pk: 'offeringId', prefix: 'OFR', label: 'Offering', json: ['pertemuan'],
     kolom: ['offeringId', 'courseId', 'semester', 'kelas', 'pertemuan', 'projectId', 'diperbarui'] },
+  assessments: { pk: 'asesmenId', prefix: 'ASM', label: 'Asesmen', json: ['butir', 'identitas'], angka: ['pertemuan', 'ambang', 'n'],
+    kolom: ['asesmenId', 'offeringId', 'judul', 'jenis', 'tanggal', 'pertemuan', 'sumber', 'ambang', 'butir', 'identitas', 'n', 'catatan', 'dibuat', 'diperbarui'] },
+  assessment_results: { pk: 'hasilId', prefix: 'HSL', label: 'Hasil asesmen', json: ['jawaban', 'skor'], angka: ['total', 'maks', 'persen'],
+    kolom: ['hasilId', 'asesmenId', 'offeringId', 'nim', 'nama', 'waktu', 'jawaban', 'skor', 'total', 'maks', 'persen', 'catatan'] },
   people: { pk: 'personId', prefix: 'PSN', label: 'Orang', json: ['cakupan'],
     kolom: ['personId', 'nama', 'namaLengkap', 'username', 'email', 'hp', 'peran', 'kelompok', 'cakupan', 'aktif', 'dibuat'] },
   documents: { pk: 'docId', prefix: 'DOC', label: 'Dokumen',
@@ -52,7 +56,7 @@ CC.SKEMA = {
   LogAudit: { pk: 'logId', prefix: 'LOG', label: 'Log aktivitas (audit trail)', angka: ['jumlah'], sistem: true,
     kolom: ['logId', 'waktu', 'personId', 'nama', 'aksi', 'ringkasan', 'jumlah'] }
 };
-CC.KOLEKSI_DATA = ['projects', 'milestones', 'tasks', 'journal', 'checkpoints', 'papers', 'project_papers', 'concepts', 'concept_items', 'learning', 'inbox', 'courses', 'offerings', 'people', 'documents', 'submissions', 'project_meta'];
+CC.KOLEKSI_DATA = ['projects', 'milestones', 'tasks', 'journal', 'checkpoints', 'papers', 'project_papers', 'concepts', 'concept_items', 'learning', 'inbox', 'courses', 'offerings', 'assessments', 'assessment_results', 'people', 'documents', 'submissions', 'project_meta'];
 
 /* ---------------------------------------------------------------- KONSTANTA PRD */
 CC.JENIS_PROYEK = ['riset', 'pengajaran', 'konsultansi', 'pengembangan diri', 'tim'];
@@ -101,13 +105,14 @@ CC.u = {
 };
 
 /* Normalisasi satu baris mentah (dari Sheets / cache) → objek bersih sesuai skema */
+CC.KOLOM_OBJEK = { isi: 1, sotaScores: 1, identitas: 1, jawaban: 1, skor: 1 };   // kolom JSON berbentuk objek (bukan daftar)
 CC.rapikan = function (t, r) {
   var s = CC.SKEMA[t], o = {};
   if (!s || !r) return r;
   s.kolom.forEach(function (k) {
     var v = r[k];
     if (v === undefined || v === null) v = '';
-    if (s.json && s.json.indexOf(k) > -1) v = (k === 'isi' || k === 'sotaScores' || k === 'pertemuan') ? (CC.u.obj(v) || (k === 'pertemuan' ? [] : (k === 'isi' ? {} : {}))) : CC.u.arr(v);
+    if (s.json && s.json.indexOf(k) > -1) v = k === 'pertemuan' ? (CC.u.obj(v) || []) : CC.KOLOM_OBJEK[k] ? (CC.u.obj(v) || {}) : CC.u.arr(v);
     else if (s.angka && s.angka.indexOf(k) > -1) v = v === '' ? '' : Number(v);
     else if (typeof v !== 'string') v = String(v);
     o[k] = v;
@@ -215,6 +220,8 @@ CC.saringSnapshot = function (me, data) {
   out.offerings = data.offerings.filter(function (o) { return c.offering[o.offeringId]; });
   var adaCourse = {}; out.offerings.forEach(function (o) { adaCourse[o.courseId] = 1; });
   out.courses = data.courses.filter(function (x) { return adaCourse[x.courseId]; });
+  out.assessments = (data.assessments || []).filter(function (a) { return c.offering[a.offeringId]; });
+  out.assessment_results = (data.assessment_results || []).filter(function (a) { return c.offering[a.offeringId]; });
   out.documents = data.documents.filter(function (d) { return (d.pemilikJenis === 'projects' && c.proyek[d.pemilikId]) || (d.pemilikJenis === 'offerings' && c.offering[d.pemilikId]) || d.pemilikId === id; });
   out.submissions = data.submissions.filter(function (s) { return s.personId === id; });
   out.inbox = data.inbox.filter(function (i) { return i.pemilikId === id; });
@@ -291,12 +298,13 @@ aksi('data.snapshot', { roles: SEMUA, fn: function (ctx) {
   var d = {};
   CC.KOLEKSI_DATA.forEach(function (t) { d[t] = CC.semua(t); });
   d = CC.saringSnapshot(ctx.me, d);
+  if (ctx.me.peran === 'principal') d.settings = CC.semua('settings');   // Kelas C (tanpa rahasia): mengisi formulir Pengaturan
   return { koleksi: d, versi: CC.env.versiData(), hariIni: CC.u.hariIni() };
 } });
 aksi('data.versi', { roles: SEMUA, fn: function () { return { versi: CC.env.versiData() }; } });
 
 /* ---- simpan generik (Principal). Koleksi dengan aturan khusus memakai aksi sendiri. */
-var KHUSUS = { tasks: 'task.simpan', papers: 'paper.simpan', people: 'orang.simpan', settings: 'setelan.simpan', AntrianNotif: '-', LogAudit: '-' };
+var KHUSUS = { tasks: 'task.simpan', papers: 'paper.simpan', people: 'orang.simpan', settings: 'setelan.simpan', assessments: 'asesmen.simpan', assessment_results: 'asesmen.simpan', AntrianNotif: '-', LogAudit: '-' };
 aksi('ent.simpan', { roles: P, tulis: true, fn: function (ctx, p) {
   var t = p.t, s = CC.SKEMA[t];
   if (!s || KHUSUS[t]) throw CC.galat('VALIDATION', 'Koleksi ini disimpan lewat aksi khusus.');
@@ -321,6 +329,8 @@ aksi('ent.hapus', { roles: P, tulis: true, fn: function (ctx, p) {
     if (t === 'papers') CC.semua('project_papers').forEach(function (r) { if (r.paperId === p.id) CC.hapusBaris('project_papers', r.linkId, hasil); });
     if (t === 'tasks') CC.semua('tasks').forEach(function (r) { var d = CC.u.arr(r.dependsOn); if (d.indexOf(p.id) > -1) CC.simpanBaris('tasks', { taskId: r.taskId, dependsOn: d.filter(function (x) { return x !== p.id; }) }, hasil); });
     if (t === 'concepts') CC.semua('concept_items').forEach(function (r) { if (r.conceptId === p.id) CC.hapusBaris('concept_items', r.itemId, hasil); });
+    if (t === 'offerings') CC.semua('assessments').forEach(function (a) { if (a.offeringId === p.id) CC.hapusAsesmen(a.asesmenId, hasil); });
+    if (t === 'assessments') { CC.hapusAsesmen(p.id, hasil); return hasil; }
     CC.hapusBaris(t, p.id, hasil);
     return hasil;
   });
@@ -517,6 +527,166 @@ aksi('notif.uji', { roles: P, tulis: true, fn: function (ctx, p) {
 } });
 aksi('notif.kuras', { roles: SEMUA, fn: function () { return { terkirim: CC.env.kurasNotif ? CC.env.kurasNotif() : 0 }; } });
 
+/* ---------------------------------------------------------------- ASESMEN & CAPAIAN OBE
+ * Jawaban kuis (mis. ekspor Google Form) disimpan mentah per mahasiswa, lalu diskor dari peta butir:
+ *   butir = [{ kode, kolom, tipe: 'pg'|'angka', kunci, maks, subCpmk, bloom }]
+ * Semua angka capaian dihitung ulang dari data mentah (tidak disimpan), jadi kunci/peta boleh diubah kapan saja.
+ * Rumus (ditampilkan juga di UI):
+ *   capaian Sub-CPMK = Σ skor butir ber-Sub-CPMK itu ÷ Σ skor maksimum butir itu (gabungan seluruh mahasiswa)
+ *   tuntas Sub-CPMK  = proporsi mahasiswa yang skor pribadinya pada Sub-CPMK itu ≥ ambang
+ *   CPMK / CPL       = gabungan butir yang Sub-CPMK-nya menginduk ke CPMK tsb (dan CPMK yang menginduk ke CPL tsb)
+ *   p butir          = rerata skor ÷ maks;  D butir = (rerata 27% atas − rerata 27% bawah) ÷ maks
+ *   α Cronbach       = k/(k−1) · (1 − Σσ²butir ÷ σ²total), varians populasi (setara KR-20 bila butir benar/salah) */
+CC.obe = {
+  norm: function (v) { return String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim(); },
+  kodeKey: function (v) { return CC.obe.norm(v).toUpperCase().replace(/\s+/g, ''); },
+  akar: function (kode) { var m = CC.obe.norm(kode).match(/^([A-Za-z]+(?:-[A-Za-z]+)*)\s*-?\s*(\d+(?:\.\d+)?)/); return m ? (m[1] + '-' + m[2]).toUpperCase() : CC.obe.kodeKey(kode); },
+  nimKey: function (v) { return CC.obe.norm(v).toUpperCase().replace(/\s+/g, ''); },
+  huruf: function (v) { var t = CC.obe.norm(v), m = t.match(/^([A-Ea-e])(?:[.):\s]|$)/); return m ? m[1].toUpperCase() : t.toLowerCase(); },
+  angka: function (v) { var t = CC.obe.norm(v); if (!t || t === '-') return 0; var m = t.match(/^(-?\d+(?:[.,]\d+)?)/); return m ? Number(m[1].replace(',', '.')) : NaN; },
+  aktif: function (b) { return b && (b.tipe === 'angka' || (b.tipe === 'pg' && CC.obe.norm(b.kunci) !== '')); },
+  maks: function (b) { var m = Number(b.maks); return m > 0 ? m : 1; },
+  skorButir: function (b, v) {
+    if (!CC.obe.aktif(b)) return null;
+    var mk = CC.obe.maks(b);
+    if (b.tipe === 'angka') { var x = CC.obe.angka(v); return isNaN(x) ? 0 : Math.max(0, Math.min(mk, x)); }
+    var j = CC.obe.huruf(v); if (!j) return 0;
+    return CC.obe.norm(b.kunci).split(/[\/,;|]/).map(CC.obe.huruf).filter(String).indexOf(j) > -1 ? mk : 0;
+  },
+  nilai: function (butir, jawaban) {   // → { skor:{kode:x}, total, maks, persen }
+    var skor = {}, tot = 0, mk = 0; jawaban = jawaban || {};
+    CC.u.arr(butir).forEach(function (b) { var x = CC.obe.skorButir(b, jawaban[b.kode]); if (x === null) return; skor[b.kode] = x; tot += x; mk += CC.obe.maks(b); });
+    return { skor: skor, total: Math.round(tot * 1000) / 1000, maks: mk, persen: mk ? Math.round(tot / mk * 10000) / 100 : 0 };
+  },
+  pecah: function (s) { return CC.obe.norm(s).split(/\s*[,;]\s*/).filter(String); },
+  rata: function (a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : 0; },
+  varPop: function (a) { var m = CC.obe.rata(a); return a.length ? CC.obe.rata(a.map(function (x) { return (x - m) * (x - m); })) : 0; },
+  r: function (x, d) { var f = Math.pow(10, d === undefined ? 3 : d); return Math.round(x * f) / f; },
+  /* Analisis satu atau beberapa asesmen sebuah kelas. asesmen: [rows], hasil: [rows], course: row */
+  analisis: function (asesmen, hasil, course, opsi) {
+    opsi = opsi || {}; var O = CC.obe, ambang = Number(opsi.ambang) > 0 ? Number(opsi.ambang) : (asesmen.length === 1 && Number(asesmen[0].ambang) > 0 ? Number(asesmen[0].ambang) : 60);
+    var subRps = CC.u.arr(course && course.subCpmk), cpmkRps = CC.u.arr(course && course.cpmk), cplRps = CC.u.arr(course && course.cpl);
+    var subIdx = {}; subRps.forEach(function (x) { if (x && x.kode) subIdx[O.kodeKey(x.kode)] = x; });
+    // daftar butir aktif lintas asesmen (kunci unik = asesmenId|kode)
+    var butir = [];
+    asesmen.forEach(function (a) { CC.u.arr(a.butir).forEach(function (b) { if (O.aktif(b)) butir.push({ id: a.asesmenId + '|' + b.kode, asesmenId: a.asesmenId, judul: a.judul, b: b, maks: O.maks(b), sub: O.norm(b.subCpmk) }); }); });
+    var perAsm = {}; hasil.forEach(function (h) { (perAsm[h.asesmenId] = perAsm[h.asesmenId] || []).push(h); });
+    // matriks skor per mahasiswa (NIM; tanpa NIM → baris sendiri)
+    var mhs = {}, urutMhs = [], anomali = [];
+    asesmen.forEach(function (a) {
+      var lihat = {};
+      (perAsm[a.asesmenId] || []).forEach(function (h, i) {
+        var k = O.nimKey(h.nim);
+        if (!k) { anomali.push({ asesmen: a.judul, jenis: 'NIM kosong', rinci: (h.nama || 'baris ' + (i + 1)) }); k = '#' + a.asesmenId + '-' + i; }
+        else if (lihat[k] !== undefined) { anomali.push({ asesmen: a.judul, jenis: 'NIM ganda', rinci: O.norm(h.nim) + ': ' + lihat[k] + ' dan ' + O.norm(h.nama) }); k = k + '#' + (i + 1); }   // dihitung terpisah, tidak digabung diam-diam
+        else lihat[k] = O.norm(h.nama);
+        if (!mhs[k]) { mhs[k] = { kunci: k, nim: O.norm(h.nim), nama: O.norm(h.nama), skor: {}, asesmen: {} }; urutMhs.push(k); }
+        mhs[k].asesmen[a.asesmenId] = 1;
+        var nl = O.nilai(a.butir, h.jawaban);
+        Object.keys(nl.skor).forEach(function (kode) { mhs[k].skor[a.asesmenId + '|' + kode] = nl.skor[kode]; });
+        var kosong = CC.u.arr(a.butir).filter(function (b) { return O.aktif(b) && O.norm((h.jawaban || {})[b.kode]) === ''; }).length;
+        if (kosong && kosong === CC.u.arr(a.butir).filter(O.aktif).length) anomali.push({ asesmen: a.judul, jenis: 'Semua butir kosong', rinci: O.norm(h.nim) + ' ' + O.norm(h.nama) });
+      });
+    });
+    var daftarMhs = urutMhs.map(function (k) { return mhs[k]; });
+    // statistik butir
+    var perButir = butir.map(function (it) {
+      var peserta = daftarMhs.filter(function (m) { return m.asesmen[it.asesmenId]; });
+      var sk = peserta.map(function (m) { return m.skor[it.id] || 0; }), n = sk.length;
+      var tot = peserta.map(function (m) { return butir.filter(function (x) { return x.asesmenId === it.asesmenId; }).reduce(function (s, x) { return s + (m.skor[x.id] || 0); }, 0); });
+      var urut = sk.map(function (v, i) { return { v: v, t: tot[i] }; }).sort(function (a, b) { return b.t - a.t; }), g = Math.max(1, Math.round(n * 0.27));
+      var D = n >= 2 ? (O.rata(urut.slice(0, g).map(function (x) { return x.v; })) - O.rata(urut.slice(-g).map(function (x) { return x.v; }))) / it.maks : null;
+      var b = it.b;
+      return { id: it.id, asesmenId: it.asesmenId, asesmen: it.judul, kode: b.kode, tipe: b.tipe, kunci: b.kunci || '', maks: it.maks, subCpmk: it.sub, bloom: b.bloom || '', n: n,
+        p: n ? O.r(O.rata(sk) / it.maks) : null, D: D === null ? null : O.r(D), subDiRps: !it.sub || !!subIdx[O.kodeKey(it.sub)] };
+    });
+    // reliabilitas per asesmen
+    var reliabilitas = asesmen.map(function (a) {
+      var its = butir.filter(function (x) { return x.asesmenId === a.asesmenId; }), peserta = daftarMhs.filter(function (m) { return m.asesmen[a.asesmenId]; });
+      var k = its.length, n = peserta.length, alpha = null;
+      if (k >= 2 && n >= 2) {
+        var vt = O.varPop(peserta.map(function (m) { return its.reduce(function (s, x) { return s + (m.skor[x.id] || 0); }, 0); }));
+        var vi = its.reduce(function (s, x) { return s + O.varPop(peserta.map(function (m) { return m.skor[x.id] || 0; })); }, 0);
+        if (vt > 0) alpha = O.r(k / (k - 1) * (1 - vi / vt));
+      }
+      return { asesmenId: a.asesmenId, judul: a.judul, k: k, n: n, alpha: alpha };
+    });
+    // kelompok capaian: Sub-CPMK → CPMK → CPL (lewat kolom induk)
+    function capaianGrup(pilihButir) {
+      var its = butir.filter(pilihButir); if (!its.length) return null;
+      var sumS = 0, sumM = 0, tuntas = 0, ikut = 0;
+      daftarMhs.forEach(function (m) {
+        var s = 0, mk = 0; its.forEach(function (x) { if (!m.asesmen[x.asesmenId]) return; s += m.skor[x.id] || 0; mk += x.maks; });
+        if (!mk) return; ikut++; sumS += s; sumM += mk; if (s / mk * 100 >= ambang) tuntas++;
+      });
+      return { butir: its.length, n: ikut, capaian: sumM ? O.r(sumS / sumM * 100, 1) : null, tuntas: ikut ? O.r(tuntas / ikut * 100, 1) : null };
+    }
+    var subDipakai = {}; butir.forEach(function (x) { if (x.sub) subDipakai[O.kodeKey(x.sub)] = x.sub; });
+    var perSub = subRps.map(function (x) { var k = O.kodeKey(x.kode); return Object.assign({ kode: x.kode, deskripsi: x.deskripsi || '', induk: x.induk || '', diRps: true }, capaianGrup(function (b) { return O.kodeKey(b.sub) === k; }) || { butir: 0, n: 0, capaian: null, tuntas: null }); });
+    Object.keys(subDipakai).forEach(function (k) { if (!subIdx[k]) perSub.push(Object.assign({ kode: subDipakai[k], deskripsi: 'Tidak ada di daftar Sub-CPMK mata kuliah', induk: '', diRps: false }, capaianGrup(function (b) { return O.kodeKey(b.sub) === k; }))); });
+    var tanpaSub = capaianGrup(function (b) { return !b.sub; });
+    var subKeCpmk = {}; subRps.forEach(function (x) { subKeCpmk[O.kodeKey(x.kode)] = O.pecah(x.induk).map(O.akar); });
+    var perCpmk = cpmkRps.map(function (c) { var ak = O.akar(c.kode); return Object.assign({ kode: c.kode, deskripsi: c.deskripsi || '', induk: c.induk || '' }, capaianGrup(function (b) { return (subKeCpmk[O.kodeKey(b.sub)] || []).indexOf(ak) > -1; }) || { butir: 0, n: 0, capaian: null, tuntas: null }); });
+    var cpmkKeCpl = {}; cpmkRps.forEach(function (c) { cpmkKeCpl[O.akar(c.kode)] = O.pecah(c.induk).map(O.akar); });
+    var perCpl = cplRps.map(function (c) { var ak = O.akar(c.kode); return Object.assign({ kode: c.kode, deskripsi: c.deskripsi || '' }, capaianGrup(function (b) { return (subKeCpmk[O.kodeKey(b.sub)] || []).some(function (cp) { return (cpmkKeCpl[cp] || []).indexOf(ak) > -1; }); }) || { butir: 0, n: 0, capaian: null, tuntas: null }); });
+    // per mahasiswa
+    var subAktif = perSub.filter(function (x) { return x.butir; });
+    var mahasiswa = daftarMhs.map(function (m) {
+      var s = 0, mk = 0, perS = {}, bawah = [];
+      butir.forEach(function (x) { if (!m.asesmen[x.asesmenId]) return; s += m.skor[x.id] || 0; mk += x.maks; });
+      subAktif.forEach(function (sb) { var k = O.kodeKey(sb.kode), ss = 0, mm = 0; butir.forEach(function (x) { if (O.kodeKey(x.sub) !== k || !m.asesmen[x.asesmenId]) return; ss += m.skor[x.id] || 0; mm += x.maks; }); if (mm) { perS[sb.kode] = O.r(ss / mm * 100, 1); if (perS[sb.kode] < ambang) bawah.push(sb.kode); } });
+      return { nim: m.nim, nama: m.nama, ikut: Object.keys(m.asesmen).length, persen: mk ? O.r(s / mk * 100, 1) : null, perSub: perS, bawah: bawah };
+    });
+    var bloom = {}; butir.forEach(function (x) { var k = O.norm(x.b.bloom) || 'Tanpa level'; bloom[k] = (bloom[k] || 0) + 1; });
+    var nilaiKelas = mahasiswa.map(function (m) { return m.persen; }).filter(function (v) { return v !== null; });
+    var pgTanpaKunci = 0; asesmen.forEach(function (a) { CC.u.arr(a.butir).forEach(function (b) { if (b.tipe === 'pg' && !O.norm(b.kunci)) pgTanpaKunci++; }); });
+    return { ambang: ambang, nAsesmen: asesmen.length, nMahasiswa: mahasiswa.length, nButir: butir.length, pgTanpaKunci: pgTanpaKunci,
+      rerata: nilaiKelas.length ? O.r(O.rata(nilaiKelas), 1) : null, lulusAmbang: nilaiKelas.length ? O.r(nilaiKelas.filter(function (v) { return v >= ambang; }).length / nilaiKelas.length * 100, 1) : null,
+      perButir: perButir, perSub: perSub, tanpaSub: tanpaSub, perCpmk: perCpmk, perCpl: perCpl, mahasiswa: mahasiswa, reliabilitas: reliabilitas, bloom: bloom, anomali: anomali };
+  }
+};
+CC.hapusAsesmen = function (id, hasil) {
+  CC.semua('assessment_results').forEach(function (r) { if (r.asesmenId === id) CC.hapusBaris('assessment_results', r.hasilId, hasil); });
+  CC.hapusBaris('assessments', id, hasil);
+};
+/* simpan asesmen (+ jawaban mentah bila dikirim). Tanpa `baris`: skor dihitung ulang dari jawaban yang tersimpan. */
+aksi('asesmen.simpan', { roles: P, tulis: true, fn: function (ctx, p) {
+  var a = p.asesmen || {}, O = CC.obe, g = {};
+  if (!CC.ambil('offerings', a.offeringId)) g.offeringId = 'Pilih kelas (offering).';
+  if (!O.norm(a.judul)) g.judul = 'Wajib diisi.';
+  var butir = CC.u.arr(a.butir), kodeAda = {};
+  if (!butir.length) g.butir = 'Tandai minimal satu kolom sebagai butir soal.';
+  if (butir.length > 300) g.butir = 'Maksimal 300 butir per asesmen.';
+  butir.forEach(function (b) { b.kode = O.norm(b.kode); if (!b.kode || kodeAda[b.kode]) g.butir = 'Kode butir kosong atau ganda: ' + (b.kode || '(kosong)'); kodeAda[b.kode] = 1; if (['pg', 'angka'].indexOf(b.tipe) < 0) g.butir = 'Tipe butir ' + b.kode + ' harus pg atau angka.'; });
+  var baris = p.baris === undefined ? null : CC.u.arr(p.baris);
+  if (baris && baris.length > 1000) g.baris = 'Maksimal 1.000 baris jawaban per asesmen.';
+  if (Object.keys(g).length) throw CC.galat('VALIDATION', 'Periksa isian yang ditandai.', g);
+  var hasil = {};
+  return CC.env.lock(function () {
+    var lama = a.asesmenId ? CC.ambil('assessments', a.asesmenId) : null;
+    if (a.asesmenId && !lama && !p.baru) throw CC.galat('NOT_FOUND', 'Asesmen tidak ditemukan.');
+    var row = { offeringId: a.offeringId, judul: O.norm(a.judul), jenis: a.jenis || 'Kuis', tanggal: a.tanggal || '', pertemuan: a.pertemuan === '' || a.pertemuan === undefined ? '' : Number(a.pertemuan),
+      sumber: a.sumber || '', ambang: Number(a.ambang) > 0 ? Number(a.ambang) : 60, butir: butir, identitas: a.identitas || {}, catatan: a.catatan || '' };
+    if (lama) row.asesmenId = lama.asesmenId; else if (a.asesmenId) row.asesmenId = a.asesmenId;
+    var asm = CC.simpanBaris('assessments', row, hasil), id = asm.asesmenId;
+    var sumber = baris;
+    if (!sumber) sumber = CC.semua('assessment_results').filter(function (r) { return r.asesmenId === id; }).map(function (r) { return { nim: r.nim, nama: r.nama, waktu: r.waktu, jawaban: r.jawaban, catatan: r.catatan }; });
+    var lamaH = {}; CC.semua('assessment_results').forEach(function (r) { if (r.asesmenId === id) lamaH[r.hasilId] = 1; });
+    var n = 0;
+    sumber.forEach(function (b, i) {
+      var nl = O.nilai(butir, b.jawaban || {}), hid = id + '-' + ('00' + (i + 1)).slice(-3);
+      CC.simpanBaris('assessment_results', { hasilId: hid, asesmenId: id, offeringId: a.offeringId, nim: O.norm(b.nim), nama: O.norm(b.nama), waktu: O.norm(b.waktu),
+        jawaban: b.jawaban || {}, skor: nl.skor, total: nl.total, maks: nl.maks, persen: nl.persen, catatan: b.catatan || '' }, hasil);
+      delete lamaH[hid]; n++;
+    });
+    Object.keys(lamaH).forEach(function (hid) { CC.hapusBaris('assessment_results', hid, hasil); });
+    CC.simpanBaris('assessments', { asesmenId: id, n: n }, hasil);
+    hasil.ubah.assessments = [CC.ambil('assessments', id)];
+    hasil.info = n + ' jawaban tersimpan dan diskor.';
+    return hasil;
+  });
+} });
+
 /* ---- migrasi / impor (idempoten, dry-run, upsert berbasis kunci) */
 aksi('migrasi.impor', { roles: P, tulis: true, fn: function (ctx, p) {
   var koleksi = p.koleksi || {}, kering = !!p.dryRun, lap = {}, hasil = { laporan: lap, dryRun: kering };
@@ -586,7 +756,8 @@ CC.RELASI = [
   ['tasks', 'dependsOn', 'tasks', 0, 1], ['journal', 'projectId', 'projects', 1], ['checkpoints', 'projectId', 'projects', 1],
   ['project_papers', 'projectId', 'projects', 1], ['project_papers', 'paperId', 'papers', 1], ['concepts', 'projectIds', 'projects', 0, 1],
   ['concept_items', 'conceptId', 'concepts', 1], ['learning', 'conceptId', 'concepts', 1], ['offerings', 'courseId', 'courses', 1], ['offerings', 'projectId', 'projects'],
-  ['submissions', 'taskId', 'tasks', 1], ['submissions', 'personId', 'people', 1], ['project_meta', 'projectId', 'projects', 1]
+  ['submissions', 'taskId', 'tasks', 1], ['submissions', 'personId', 'people', 1], ['project_meta', 'projectId', 'projects', 1],
+  ['assessments', 'offeringId', 'offerings', 1], ['assessment_results', 'asesmenId', 'assessments', 1], ['assessment_results', 'offeringId', 'offerings', 1]
 ];
 CC.integritas = function () {
   var data = {}, idx = {}, masalah = [], diperiksa = 0;

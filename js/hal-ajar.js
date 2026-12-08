@@ -51,6 +51,7 @@ function detailOffering(ctx) {
   h += '<div class="judul-bag" style="margin-top:18px"><h2>Pertemuan</h2><small class="meta">' + sel + '/' + pt.length + ' terlaksana</small><div class="isi-kanan"><div class="batang-kemajuan" style="width:160px"><i style="width:' + persen(sel, pt.length) + '%"></i></div></div></div>';
   h += '<div class="kartu">' + tabelHTML([{ l: 'Ke', h: function (r) { return esc(r.p.ke || r.i + 1); }, pendek: true }, { l: 'Tanggal', h: function (r) { return r.p.tanggal ? tgl(r.p.tanggal) : nilai(''); } }, { l: 'Topik', h: function (r) { return '<span style="white-space:normal">' + nilai(r.p.topik) + '</span>'; } }, { l: 'Sub-CPMK', h: function (r) { return esc(r.p.subCpmk || ''); } }, { l: 'Status', h: function (r) { return pil(r.p.status === 'Terlaksana' ? 'selesai' : 'belum', r.p.status || 'Belum'); } }, { l: 'Catatan', h: function (r) { return '<span style="white-space:normal">' + esc(r.p.catatan || '') + '</span>'; } }],
     pt.map(function (p, i) { return { p: p || {}, i: i }; }), { per: 100, klik: function (r) { return r.i; }, kosong: 'Belum ada pertemuan.' }) + '</div>';
+  h += obeHTML(ctx, o);
   h += '<div style="margin-top:18px">' + dokumenHTML('offerings', o.offeringId) + '</div>';
   if (sub.length) h += '<div class="kartu" style="margin-top:18px"><div class="judul-bag"><h2>Capaian mata kuliah</h2></div>' + cpmkHTML(c) + '</div>';
   return h;
@@ -59,6 +60,7 @@ function pasangOffering(ctx) {
   var el = ctx.el, o = ctx._o; if (!o) return; var pr = Sesi.principal(), c = Store.get('courses', o.courseId) || {};
   var q = function (s) { return el.querySelector(s); };
   pasangDokumen(el, 'offerings', o.offeringId);
+  pasangObe(el, ctx, o);
   if (q('[data-ubah-of]')) q('[data-ubah-of]').onclick = function () { editEnt('offerings', o, { permanen: true, selesai: function () { if (!Store.get('offerings', o.offeringId)) location.hash = '#/ajar'; } }); };
   if (q('[data-16]')) q('[data-16]').onclick = function () { var a = []; for (var i = 1; i <= 16; i++) a.push({ ke: i, tanggal: '', topik: '', subCpmk: '', status: 'Belum', catatan: '' }); simpanEnt('offerings', { offeringId: o.offeringId, pertemuan: a }).then(function () { toast('16 pertemuan dibuat. Isi topik dan tanggalnya.'); }); };
   function spesPt() { return pr ? [{ k: 'ke', l: 'Pertemuan ke', tipe: 'number' }, { k: 'tanggal', l: 'Tanggal', tipe: 'date' }, { k: 'topik', l: 'Topik', penuh: true }, { k: 'subCpmk', l: 'Sub-CPMK', tipe: 'select', opsi: [''].concat(capaian(c.subCpmk).map(function (s) { return s.kode; }).filter(String)) }, { k: 'status', l: 'Status', tipe: 'select', opsi: ['Belum', 'Terlaksana', 'Diganti'] }, { k: 'catatan', l: 'Catatan', tipe: 'textarea', baris: 3 }] : [{ k: 'status', l: 'Status', tipe: 'select', opsi: ['Belum', 'Terlaksana', 'Diganti'] }, { k: 'catatan', l: 'Catatan', tipe: 'textarea', baris: 3 }]; }

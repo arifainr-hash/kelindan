@@ -99,8 +99,20 @@ var Demo = (function () {
     });
     t('concepts', { conceptId: 'KON0001', namaBaku: 'Konsep contoh', alias: ['Alias contoh'], jenis: 'Konsep', bidang: 'Bidang contoh', penjelasan: 'Penjelasan contoh untuk mencoba Knowledge Hub.', penguasaan: 2, projectIds: ['PRJ0001'] });
     t('concept_items', { itemId: 'KIT0001', conceptId: 'KON0001', jenis: 'kuis', urutan: 1, isi: { soal: 'Soal contoh: pilih opsi yang ditandai benar.', opsi: { A: 'Opsi benar (contoh)', B: 'Opsi lain', C: 'Opsi lain', D: 'Opsi lain' }, kunci: 'A', bloom: 'C2', bahas: 'Pembahasan contoh.' } });
-    t('courses', { courseId: 'CRS0001', kode: 'MK-DEMO', nama: 'Mata kuliah contoh', sks: 3, cpl: [{ kode: 'CPL-1', deskripsi: 'Contoh CPL' }], cpmk: [{ kode: 'CPMK-1', deskripsi: 'Contoh CPMK', induk: 'CPL-1' }], subCpmk: [{ kode: 'Sub-CPMK-1', deskripsi: 'Contoh Sub-CPMK', induk: 'CPMK-1' }] });
+    t('courses', { courseId: 'CRS0001', kode: 'MK-DEMO', nama: 'Mata kuliah contoh', sks: 3, cpl: [{ kode: 'CPL-1', deskripsi: 'Contoh CPL' }], cpmk: [{ kode: 'CPMK-1', deskripsi: 'Contoh CPMK', induk: 'CPL-1' }], subCpmk: [{ kode: 'Sub-CPMK-1', deskripsi: 'Contoh Sub-CPMK', induk: 'CPMK-1' }, { kode: 'Sub-CPMK-2', deskripsi: 'Contoh Sub-CPMK kedua', induk: 'CPMK-1' }] });
     t('offerings', { offeringId: 'OFR0001', courseId: 'CRS0001', semester: 'Semester contoh', kelas: 'A', projectId: 'PRJ0004', pertemuan: [{ ke: 1, tanggal: h(-7), topik: 'Topik contoh 1', status: 'Terlaksana' }, { ke: 2, tanggal: kini, topik: 'Topik contoh 2', status: 'Belum' }, { ke: 3, tanggal: h(7), topik: '', status: 'Belum' }] });
+    // asesmen contoh: jawaban FIKTIF hasil pembangkit acak tetap (bukan data mahasiswa)
+    (function () {
+      var kunci = 'ABCDABCDAB', butir = kunci.split('').map(function (k, i) { return { kode: 'S' + (i + 1), kolom: String(i + 1), tipe: 'pg', kunci: k, maks: 1, subCpmk: i < 5 ? 'Sub-CPMK-1' : 'Sub-CPMK-2', bloom: ['C1', 'C2', 'C2', 'C3', 'C3', 'C3', 'C4', 'C4', 'C2', 'C5'][i] }; });
+      t('assessments', { asesmenId: 'ASM0001', offeringId: 'OFR0001', judul: 'Kuis contoh (data fiktif)', jenis: 'Kuis', tanggal: h(-7), pertemuan: 1, sumber: 'contoh', ambang: 60, butir: butir, identitas: { nim: 'NIM', nama: 'Nama', waktu: 'Cap waktu' }, n: 12, catatan: 'Data contoh untuk mencoba dasbor OBE.' });
+      var acak = 7; function r() { acak = (acak * 9301 + 49297) % 233280; return acak / 233280; }
+      for (var m = 1; m <= 12; m++) {
+        var kemampuan = 0.2 + 0.8 * (m / 12), j = {};
+        butir.forEach(function (b, i) { j[b.kode] = r() < kemampuan - (i >= 5 ? 0.1 : 0) ? b.kunci : 'ABCD'.replace(b.kunci, '').charAt(Math.floor(r() * 3)); });
+        var nl = CC.obe.nilai(butir, j), no = ('0' + m).slice(-2);
+        t('assessment_results', { hasilId: 'ASM0001-0' + no, asesmenId: 'ASM0001', offeringId: 'OFR0001', nim: 'DEMO-' + no, nama: 'Mahasiswa contoh ' + no, waktu: h(-7) + ' 10:' + no, jawaban: j, skor: nl.skor, total: nl.total, maks: nl.maks, persen: nl.persen, catatan: '' });
+      }
+    })();
     t('submissions', { submissionId: 'SUB0001', taskId: 'TSK0006', personId: 'PSN0002', tautan: '', catatan: 'Contoh submission untuk dicoba review.', status: 'Diajukan', diajukan: new Date().toISOString() });
     t('inbox', { itemId: 'INB0001', isi: 'Contoh ide: bandingkan dua pendekatan simulasi?', jenis: 'ide', status: 'baru', pemilikId: 'PSN0001', dibuat: new Date().toISOString() });
     t('inbox', { itemId: 'INB0002', isi: 'Kerjakan rekap nilai minggu depan', jenis: 'tugas', status: 'baru', pemilikId: 'PSN0001', dibuat: new Date().toISOString() });

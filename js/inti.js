@@ -157,10 +157,10 @@ var Store = {
     if (!h) return;
     var s = this;
     Object.keys(h.ubah || {}).forEach(function (t) {
-      var pk = CC.SKEMA[t].pk;
+      if (!CC.SKEMA[t]) return; var pk = CC.SKEMA[t].pk; if (!s.k[t]) s.k[t] = [];
       h.ubah[t].forEach(function (r) { var i = s.k[t].findIndex(function (x) { return x[pk] === r[pk]; }); if (i > -1) s.k[t][i] = r; else s.k[t].push(r); });
     });
-    Object.keys(h.hapus || {}).forEach(function (t) { var pk = CC.SKEMA[t].pk, ids = h.hapus[t]; s.k[t] = s.k[t].filter(function (x) { return ids.indexOf(x[pk]) < 0; }); });
+    Object.keys(h.hapus || {}).forEach(function (t) { if (!CC.SKEMA[t] || !s.k[t]) return; var pk = CC.SKEMA[t].pk, ids = h.hapus[t]; s.k[t] = s.k[t].filter(function (x) { return ids.indexOf(x[pk]) < 0; }); });
     if (h._versi) s.versi = h._versi;
     s.indeks(); s.simpanLokal();
   },
