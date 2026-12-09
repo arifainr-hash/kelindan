@@ -4,7 +4,7 @@
  * login = 1 panggilan (login + boot + snapshot); F5 = 0 menunggu (snapshot tersimpan).
  * ==========================================================================*/
 var CFG = window.APP_CONFIG || {};
-var VERSI_APP = '1.5.0';   // versi aplikasi ditulis di sini (bukan di config.js), jadi config.js tidak perlu diubah saat naik versi
+var VERSI_APP = '1.11.0';   // versi aplikasi ditulis di sini (bukan di config.js), jadi config.js tidak perlu diubah saat naik versi
 var MODE_DEMO = !!CFG.DEMO || /[?&]demo\b/.test(location.search) || !CFG.GAS_URL || /XXXX/.test(CFG.GAS_URL);
 
 /* ------------------------------------------------ utilitas */
@@ -145,6 +145,7 @@ var Store = {
   pasang: function (snap) {
     this.k = snap.koleksi || {}; this.versi = snap.versi || ''; this.siap = true;
     CC.KOLEKSI_DATA.forEach(function (t) { if (!Store.k[t]) Store.k[t] = []; });
+    if (!Store.k.__sampah) Store.k.__sampah = [];
     this.indeks(); this.simpanLokal();
   },
   indeks: function () {
@@ -159,9 +160,16 @@ var Store = {
     var s = this;
     Object.keys(h.ubah || {}).forEach(function (t) {
       if (!CC.SKEMA[t]) return; var pk = CC.SKEMA[t].pk; if (!s.k[t]) s.k[t] = [];
-      h.ubah[t].forEach(function (r) { var i = s.k[t].findIndex(function (x) { return x[pk] === r[pk]; }); if (i > -1) s.k[t][i] = r; else s.k[t].push(r); });
+      var sampah = CC.SAMPAH_KOLEKSI.indexOf(t) > -1;
+      h.ubah[t].forEach(function (r) {
+        if (sampah) {   // baris yang masuk/keluar Sampah dipindah antara daftar utama dan Store.k.__sampah
+          s.k.__sampah = (s.k.__sampah || []).filter(function (x) { return !(x.t === t && x.row[pk] === r[pk]); });
+          if (r.dihapusPada) { s.k[t] = s.k[t].filter(function (x) { return x[pk] !== r[pk]; }); if (Sesi.principal() || r.dihapusOleh === (Sesi.me || {}).personId) s.k.__sampah.push({ t: t, row: r }); return; }
+        }
+        var i = s.k[t].findIndex(function (x) { return x[pk] === r[pk]; }); if (i > -1) s.k[t][i] = r; else s.k[t].push(r);
+      });
     });
-    Object.keys(h.hapus || {}).forEach(function (t) { if (!CC.SKEMA[t] || !s.k[t]) return; var pk = CC.SKEMA[t].pk, ids = h.hapus[t]; s.k[t] = s.k[t].filter(function (x) { return ids.indexOf(x[pk]) < 0; }); });
+    Object.keys(h.hapus || {}).forEach(function (t) { if (!CC.SKEMA[t] || !s.k[t]) return; var pk = CC.SKEMA[t].pk, ids = h.hapus[t]; s.k[t] = s.k[t].filter(function (x) { return ids.indexOf(x[pk]) < 0; }); if (s.k.__sampah) s.k.__sampah = s.k.__sampah.filter(function (x) { return !(x.t === t && ids.indexOf(x.row[pk]) > -1); }); });
     if (h._versi) s.versi = h._versi;
     s.indeks(); s.simpanLokal();
   },
@@ -233,7 +241,7 @@ function formHTML(spes, row) {
     var v = row[f.k]; if (v === undefined || v === null) v = f.bawaan !== undefined ? f.bawaan : '';
     if (Array.isArray(v) && f.tipe !== 'multi') v = v.join(', ');
     var id = 'f_' + f.k, inp;
-    if (f.tipe === 'textarea') inp = '<textarea id="' + id + '" name="' + f.k + '" rows="' + (f.baris || 3) + '">' + esc(v) + '</textarea>';
+    if (f.tipe === 'textarea') inp = '<textarea id="' + id + '" name="' + f.k + '" rows="' + (f.baris || 3) + '"' + (f.ph ? ' placeholder="' + esc(f.ph) + '"' : '') + '>' + esc(v) + '</textarea>';
     else if (f.tipe === 'select') inp = '<select id="' + id + '" name="' + f.k + '">' + (f.opsi || []).map(function (o) { var ov = typeof o === 'object' ? o.v : o, ol = typeof o === 'object' ? o.l : o; return '<option value="' + esc(ov) + '"' + (String(ov) === String(v) ? ' selected' : '') + '>' + esc(ol) + '</option>'; }).join('') + '</select>';
     else if (f.tipe === 'multi') { var pilih = CC.u.arr(v); inp = '<select id="' + id + '" name="' + f.k + '" multiple size="' + Math.min(6, Math.max(3, (f.opsi || []).length)) + '">' + (f.opsi || []).map(function (o) { return '<option value="' + esc(o.v) + '"' + (pilih.indexOf(o.v) > -1 ? ' selected' : '') + '>' + esc(o.l) + '</option>'; }).join('') + '</select>'; }
     else if (f.tipe === 'cek') inp = '<label class="cek"><input type="checkbox" id="' + id + '" name="' + f.k + '"' + (CC.u.bool(v) ? ' checked' : '') + '> ' + esc(f.label2 || 'Ya') + '</label>';

@@ -132,7 +132,98 @@ var Demo = (function () {
     t('submissions', { submissionId: 'SUB0001', taskId: 'TSK0006', personId: 'PSN0002', tautan: '', catatan: 'Contoh submission untuk dicoba review.', status: 'Diajukan', diajukan: new Date().toISOString() });
     t('inbox', { itemId: 'INB0001', isi: 'Contoh ide: bandingkan dua pendekatan simulasi?', jenis: 'ide', status: 'baru', pemilikId: 'PSN0001', dibuat: new Date().toISOString() });
     t('inbox', { itemId: 'INB0002', isi: 'Kerjakan rekap nilai minggu depan', jenis: 'tugas', status: 'baru', pemilikId: 'PSN0001', dibuat: new Date().toISOString() });
+    // v1.7.0 Projects & Team: PJ, status kerja, keanggotaan. PRJ0002, cakupan PSN0002, dan tugas ber-assigneeId sengaja dibiarkan berformat lama untuk mencoba "Tinjau pemindahan".
+    [['PRJ0001', 'PSN0001', 'Aktif'], ['PRJ0003', 'PSN0002', 'Aktif'], ['PRJ0004', 'PSN0001', 'Aktif']].forEach(function (x) { var p = DBX.get('projects', x[0]); p.pjId = x[1]; p.statusKerja = x[2]; });
+    DBX.get('projects', 'PRJ0001').output = 'Contoh luaran: satu naskah jurnal (data demo).';
+    t('memberships', { memberId: 'MBR0001', personId: 'PSN0002', targetJenis: 'proyek', targetId: 'PRJ0001', peranTim: 'Kontributor', dibuat: h(-20), dibuatOleh: 'PSN0001' });
+    t('memberships', { memberId: 'MBR0002', personId: 'PSN0002', targetJenis: 'topik', targetId: 'TPK0002', peranTim: 'Kontributor', dibuat: h(-15), dibuatOleh: 'PSN0001' });
+    t('task_assignments', { assignmentId: 'TAS0001', taskId: 'TSK0003', personId: 'PSN0001', peran: 'Owner', dibuat: h(-5) });
+    t('task_assignments', { assignmentId: 'TAS0002', taskId: 'TSK0003', personId: 'PSN0002', peran: 'Support', dibuat: h(-5) });
+    t('task_assignments', { assignmentId: 'TAS0003', taskId: 'TSK0004', personId: 'PSN0002', peran: 'Owner', dibuat: h(-5) });
+    // v1.7.0 Research Library: dua topik, paper FIKTIF (judul, penulis, dan jurnal rekaan, tanpa DOI; bukan rujukan yang boleh dikutip).
+    t('topics', { topicId: 'TPK0001', kode: 'BIAYA', nama: 'Pengendalian biaya proyek (contoh)', deskripsi: 'Topik contoh untuk mencoba Research Library.', pertanyaanRiset: 'Contoh: indikator apa yang paling awal memberi tanda pembengkakan biaya?', gap: 'Contoh gap: belum ada pembanding lintas jenis proyek.', domainId: 'BDG0001', urutan: 1, dibuatOleh: 'PSN0001', dibuat: h(-40) });
+    t('topics', { topicId: 'TPK0002', kode: 'SLR', nama: 'Kajian pustaka sistematis (contoh)', deskripsi: 'Topik contoh kedua.', domainId: 'BDG0002', urutan: 2, dibuatOleh: 'PSN0001', dibuat: h(-30) });
+    var rel = 0; function r(dj, di, kj, ki, o) { rel++; t('relations', Object.assign({ relId: 'REL' + ('000' + rel).slice(-4), dariJenis: dj, dariId: di, keJenis: kj, keId: ki, dibuatOleh: 'PSN0001', dibuat: h(-10) }, o || {})); }
+    r('topics', 'TPK0001', 'projects', 'PRJ0001');
+    [['PPR0001', 'Extracted', 'P1', 2019, 'Indikator kinerja > Earned value', 'Primary', 'earned value; indeks kinerja biaya; proyek konstruksi'],
+     ['PPR0002', 'Reading', 'P3', 2022, 'Indikator kinerja > Earned value', 'Primary', 'earned value; peramalan biaya'],
+     ['PPR0004', 'Synthesized', 'P2', 2021, 'Indikator kinerja > Peramalan', 'Primary', 'peramalan biaya; indeks kinerja biaya; simulasi'],
+     ['PPR0005', 'Synthesized', 'P2', 2023, 'Indikator kinerja > Peramalan', 'Primary', 'peramalan biaya; pembelajaran mesin'],
+     ['PPR0006', 'Extracted', 'P1', 2020, 'Kerangka pengendalian', 'Review', 'tinjauan pustaka; pengendalian biaya; earned value'],
+     ['PPR0007', 'To Read', 'P4', 2025, 'Kerangka pengendalian > Digital', 'Primary', 'kembaran digital; pengendalian biaya'],
+     ['PPR0008', 'To Read', '', 2024, '', 'Supporting', 'risiko; kontinjensi']].forEach(function (x, i) {
+      var p = DBX.get('papers', x[0]), inti = x[1] === 'Extracted' || x[1] === 'Synthesized';
+      if (!p) { t('papers', { paperId: x[0], title: 'Judul paper contoh ' + x[0].slice(-1) + ' tentang ' + x[4].split('>').pop().trim().toLowerCase() + ' (fiktif)', authors: 'Penulis Contoh ' + 'DEFGH'.charAt(i - 2) + '; Rekan Contoh', venue: 'Jurnal Contoh Manajemen Proyek', verification: 'belum', asal: 'Data demo', dibuat: h(-30 + i) }); p = DBX.get('papers', x[0]); }
+      p.statusBaca = x[1]; p.year = x[3]; p.subtopik = x[4].replace('Indikator kinerja > Peramalan', 'Indikator kinerja > Peramalan').trim(); p.jenisStudi = x[5]; p.kataKunci = x[6].split('; ');
+      p.citation = p.citation || ''; if (!p.authors) p.authors = 'Penulis Contoh ' + 'ABC'.charAt(i) + '; Rekan Contoh';
+      p.kategoriMetode = ['Studi kasus', 'Survei', 'Simulasi Monte Carlo', 'Pembelajaran mesin', 'SLR', 'Studi kasus', 'Survei'][i];
+      p.tagTeori = ['Earned value', 'Earned value', 'Earned value > Peramalan', 'Earned value > Peramalan', 'Teori kontrol', 'Teori kontrol > Kembaran digital', ''][i];
+      p.tagMasalah = i < 4 ? 'Pembengkakan biaya' : i === 4 ? 'Pembengkakan biaya, Keterlambatan' : '';
+      if (inti) { p.problem = 'Contoh masalah paper ' + x[0] + ' (data demo).'; p.method = 'Contoh metode: ' + p.kategoriMetode.toLowerCase() + '.'; p.findings = 'Contoh temuan utama paper ' + x[0] + '.'; p.limitations = 'Contoh keterbatasan: satu jenis proyek saja.';
+        p.summary = 'Ringkasan contoh untuk ' + x[0] + '. Kalimat ini hanya pengisi agar kartu Mind Map dapat dicoba. Bukan isi paper sungguhan.'; p.tagTemuan = i % 2 ? 'Akurasi peramalan' : 'Indikator dini'; p.tagGap = 'Lintas jenis proyek'; }
+      if (i === 0) { p.dikutip = 'TRUE'; p.ide = 'Contoh ide: uji indikator dini pada proyek bandara.'; }
+      r('papers', x[0], 'topics', 'TPK0001', { peran: x[2] });
+    });
+    DBX.get('papers', 'PPR0003').title = 'Paper contoh C (fiktif, format lama untuk mencoba pemindahan)';
+    [['PPR0009', 'Reading', 'P1', 2021, 'Protokol'], ['PPR0010', 'To Read', 'P3', 2024, 'Protokol > PRISMA']].forEach(function (x, i) {
+      t('papers', { paperId: x[0], title: 'Judul paper contoh tentang ' + x[4].split('>').pop().trim().toLowerCase() + ' (fiktif)', authors: 'Penulis Contoh ' + 'JK'.charAt(i), year: x[3], venue: 'Jurnal Contoh Metodologi', statusBaca: x[1], subtopik: x[4], jenisStudi: 'Review', verification: 'belum', kataKunci: ['tinjauan sistematis', 'protokol'], asal: 'Data demo', dibuat: h(-20) });
+      r('papers', x[0], 'topics', 'TPK0002', { peran: x[2] });
+    });
+    r('papers', 'PPR0002', 'papers', 'PPR0001', { jenis: 'Fondasi ke lanjutan', alasan: 'Contoh alasan: paper ini memperluas indikator pada paper fondasi.' });
+    r('papers', 'PPR0004', 'papers', 'PPR0001', { jenis: 'Sitasi', alasan: 'Contoh alasan: mengutip model dasar dari paper fondasi.' });
+    r('papers', 'PPR0005', 'papers', 'PPR0004', { jenis: 'Metode sama', alasan: 'Contoh alasan: keduanya memodelkan peramalan biaya dengan data historis.' });
+    r('papers', 'PPR0006', 'papers', 'PPR0001', { jenis: 'Kata kunci sama', alasan: 'Kata kunci sama: earned value (contoh).' });
+    t('syntheses', { sintesisId: 'SIN0001', topicId: 'TPK0001', versi: 1, isi: '## Gambaran umum (contoh)\nSintesis contoh untuk data demo, bukan kesimpulan riset sungguhan.\n- Dua paper contoh memakai peramalan biaya.\n- Satu paper contoh berupa tinjauan pustaka.', dasar: ['PPR0004', 'PPR0005'], catatanDasar: 'dua paper inti (contoh)', dibuatOleh: 'PSN0001', dibuat: h(-4) });
+    t('research_ideas', { ideId: 'IDE0001', topicId: 'TPK0001', judul: 'Contoh ide: indikator dini pembengkakan biaya lintas jenis proyek', isi: 'Uraian ide contoh (data demo).', status: 'Jadi proposal', paperIds: ['PPR0001', 'PPR0004'], sumber: 'Ide sendiri', dibuatOleh: 'PSN0001', dibuat: h(-3) });
+    t('research_ideas', { ideId: 'IDE0002', topicId: 'TPK0001', judul: 'Contoh ide: kembaran digital untuk pengendalian biaya', status: 'Mentah', sumber: 'Diskusi', dibuatOleh: 'PSN0001', dibuat: h(-1) });
     t('learning', { sessionId: 'LRN0001', conceptId: 'KON0001', tanggal: h(-5), jenis: 'kuis', skor: 50, catatan: 'contoh', penulisId: 'PSN0001' });
+
+    // v1.9.0 Teaching Ops: OFR0001 memakai RPS berversi; OFR0002 sengaja dibiarkan berformat lama untuk mencoba "Tinjau pemindahan".
+    // Semua materi, nilai pre/post, dan catatan di bawah adalah CONTOH FIKTIF untuk mencoba aplikasi, bukan data perkuliahan.
+    DBX.get('offerings', 'OFR0001').pertemuan = [];
+    t('offerings', { offeringId: 'OFR0002', courseId: 'CRS0001', semester: 'Semester contoh', kelas: 'B', pertemuan: [{ ke: 1, tanggal: h(-14), topik: 'Topik contoh 1', status: 'Terlaksana' }, { ke: 2, tanggal: h(-7), topik: 'Topik contoh 2', status: 'Diganti', catatan: 'Contoh: kelas diganti kuliah tamu' }, { ke: 3, tanggal: kini, topik: 'Topik contoh 3', status: 'Belum' }] });
+    t('memberships', { memberId: 'MBR0003', personId: 'PSN0002', targetJenis: 'offering', targetId: 'OFR0001', peranTim: 'Kontributor', dibuat: h(-40), dibuatOleh: 'PSN0001' });
+    var mgTgl = function (m) { return h(-35 + (m - 1) * 7); }, pid = function (n) { return 'RPS' + ('000' + n).slice(-4); };
+    for (var m = 1; m <= 16; m++) {
+      t('rps_plan', { planId: pid(m), offeringId: 'OFR0001', versiRps: 1, minggu: m, tanggalRencana: mgTgl(m), materiRencana: 'Materi contoh minggu ' + m, subCpmk: m <= 8 ? 'Sub-CPMK-1' : 'Sub-CPMK-2', metode: m % 4 === 0 ? 'Studi kasus (contoh)' : 'Ceramah dan diskusi (contoh)', catatanVersi: 'Versi awal (contoh)', dibuat: h(-50), dibuatOleh: 'PSN0001' });
+      t('rps_plan', { planId: pid(16 + m), offeringId: 'OFR0001', versiRps: 2, minggu: m, tanggalRencana: mgTgl(m), materiRencana: m === 6 ? 'Materi contoh minggu 5 (lanjutan)' : m === 7 ? 'Materi contoh minggu 6' : 'Materi contoh minggu ' + m, subCpmk: m <= 8 ? 'Sub-CPMK-1' : 'Sub-CPMK-2', metode: m % 4 === 0 ? 'Studi kasus (contoh)' : 'Ceramah dan diskusi (contoh)', catatanVersi: 'Contoh: materi minggu 5 dilanjutkan karena kelas mundur', dibuat: h(-6), dibuatOleh: 'PSN0001' });
+    }
+    [[1, 'Sesuai', 'Materi contoh minggu 1', 35, 68, ''], [2, 'Sesuai', 'Materi contoh minggu 2', 40, 71, ''], [3, 'Disesuaikan', 'Materi contoh minggu 3, latihan soal ditambah', 30, 55, 'Contoh: hasil pre-test rendah sehingga contoh soal ditambah'], [4, 'Sesuai', 'Materi contoh minggu 4', 45, 74, ''], [5, 'Mundur', 'Materi contoh minggu 5 (separuh)', '', '', 'Contoh: perkuliahan dipotong kegiatan kampus'], [6, 'Sesuai', 'Materi contoh minggu 5 (lanjutan)', 42, 70, '']].forEach(function (x) {
+      var aid = 'AKT' + ('000' + x[0]).slice(-4), plan = pid(x[0] < 5 ? x[0] : 16 + x[0]);
+      t('meeting_actual', { actualId: aid, offeringId: 'OFR0001', planId: plan, minggu: x[0], tanggal: mgTgl(x[0]), materiAktual: x[2], status: x[1], aktivitas: 'Diskusi kelompok (contoh)', pre: x[3], post: x[4], perubahan: x[5] ? 'Contoh perubahan' : '', alasan: x[5], tindakLanjut: x[1] === 'Mundur' ? 'Contoh: lanjutkan di minggu 6' : '', catatan: 'Nilai pre/post contoh (fiktif)', asal: 'Data demo', diisiOleh: x[0] % 2 ? 'PSN0001' : 'PSN0002', dibuat: mgTgl(x[0]) });
+      if (x[5]) t('adaptation_log', { logId: 'ADP000' + (x[0] === 3 ? 1 : 2), offeringId: 'OFR0001', planId: plan, actualId: aid, minggu: x[0], tanggal: mgTgl(x[0]), materiRencana: 'Materi contoh minggu ' + x[0], materiAktual: x[2], penyesuaian: x[1] === 'Mundur' ? 'Penggeseran' : 'Pengulangan', alasan: x[5], bukti: x[3] !== '' ? 'Pre-test ' + x[3] + ', post-test ' + x[4] + ' (contoh)' : CC.KOSONG, dampak: x[1] === 'Mundur' ? '' : 'Contoh dampak: post-test naik pada minggu berikutnya', tindakLanjut: x[1] === 'Mundur' ? 'Contoh: RPS versi 2' : '', otomatis: 'TRUE', dibuat: mgTgl(x[0]), dibuatOleh: 'PSN0001' });
+    });
+    [[1, 'Rencana', 'Slide minggu 1 (contoh)', 1, 'Mahasiswa'], [1, 'Rencana', 'Slide minggu 1 (contoh)', 2, 'Mahasiswa'], [1, 'Asesmen', 'Soal kuis 1 (contoh)', 1, 'Mahasiswa'], [1, 'Asesmen', 'Kunci kuis 1 (contoh)', 1, 'Dosen'], [1, 'Aktual', 'Slide minggu 1 yang dipakai (contoh)', 1, 'Mahasiswa'], [3, 'Rencana', 'Slide minggu 3 (contoh)', 1, 'Mahasiswa'], [3, 'Aktual', 'Latihan soal tambahan (contoh)', 1, 'Mahasiswa']].forEach(function (x, i) {
+      t('materials', { materialId: 'MAT' + ('000' + (i + 1)).slice(-4), offeringId: 'OFR0001', planId: pid(x[0]), actualId: 'AKT000' + x[0], minggu: x[0], peran: x[1], nama: x[2], tautan: '', versi: x[3], akses: x[4], ket: 'Berkas contoh tanpa tautan', dibuat: mgTgl(x[0]), dibuatOleh: 'PSN0001' });
+    });
+    DBX.get('assessments', 'ASM0001').planId = pid(1);
+    // v1.9.0 Development & Events: kegiatan CONTOH (nama dan penyelenggara rekaan) di semua status.
+    [['EVT0001', 'Webinar contoh logistik hijau', 'Webinar', 12, 'Menunggu keputusan', '', ['Logistik hijau']], ['EVT0002', 'Workshop contoh analisis data rantai pasok', 'Workshop', 20, 'Terdaftar', '', ['Analisis data', 'Python']],
+     ['EVT0003', 'Seminar contoh transportasi multimoda', 'Seminar', -9, 'Diikuti', '', ['Transportasi multimoda']], ['EVT0004', 'Pelatihan contoh penulisan artikel jurnal', 'Pelatihan', -40, 'Diarsipkan', '', ['Penulisan ilmiah']],
+     ['EVT0005', 'Konferensi contoh manajemen proyek', 'Konferensi', 30, 'Ditolak', 'Contoh: bentrok jadwal mengajar', ['Manajemen proyek']], ['EVT0006', 'Kunjungan industri contoh ke gudang', 'Kunjungan industri', 5, 'Dibatalkan', 'Contoh: diundur penyelenggara', ['Pergudangan']]].forEach(function (x) {
+      var arsip = x[4] === 'Diarsipkan' || x[4] === 'Diikuti';
+      t('events', { eventId: x[0], judul: x[1], jenis: x[2], tanggal: h(x[3]), mulai: '09.00', selesai: '12.00', penyelenggara: 'Penyelenggara contoh', lokasi: x[2] === 'Webinar' ? 'Online' : 'Offline', tautan: '', deadlineDaftar: x[4] === 'Menunggu keputusan' ? h(x[3] - 3) : '', tema: '', status: x[4], alasanStatus: x[5], kompetensi: x[6],
+        dokumen: arsip ? [{ slot: 'Sertifikat', nama: 'Sertifikat contoh', tautan: '', versi: 1, ditambah: h(x[3]) }, { slot: 'Materi presentasi', nama: 'Materi contoh', tautan: '', versi: 1, ditambah: h(x[3]) }] : [],
+        catatanBelajar: arsip ? { pokok: 'Contoh pokok pembahasan (data demo).', halBaru: 'Contoh hal baru yang dipelajari.', ide: x[0] === 'EVT0003' ? 'Contoh ide: bandingkan waktu tempuh antarmoda.' : '' } : {}, sumber: 'Data demo', dibuat: h(-50), dibuatOleh: 'PSN0001' });
+    });
+    r('events', 'EVT0003', 'projects', 'PRJ0001', { jenis: 'Kegiatan', alasan: 'Contoh tautan kegiatan ke proyek' });
+    t('inbox', { itemId: 'INB0003', isi: 'Contoh undangan: webinar rantai dingin bulan depan dari asosiasi contoh', jenis: 'catatan', status: 'baru', pemilikId: 'PSN0001', dibuat: new Date().toISOString() });
+    // v1.11.0 Today & Planner: agenda, kegiatan berulang, dan tugas dengan estimasi/langkah. Semua CONTOH (data fiktif).
+    var pt = { TSK0003: { assigneeId: 'PSN0001', estimasiMenit: 120, jenisKerja: 'Deep', prioritas: 'Tinggi' },
+      TSK0004: { assigneeId: 'PSN0001', jenisKerja: 'Ringan', prioritas: 'Sedang', langkah: [{ t: 'Draf tiga pertanyaan riset', menit: 60, ok: false }, { t: 'Diskusikan dengan rekan', menit: 30, ok: false }, { t: 'Baca ulang matriks gap', menit: 30, ok: true }] },
+      TSK0005: { assigneeId: 'PSN0001', estimasiMenit: 180, jenisKerja: 'Deep', prioritas: 'Sedang' } };
+    db.tasks.forEach(function (x) { if (pt[x.taskId]) Object.assign(x, pt[x.taskId]); });
+    t('tasks', { taskId: 'TSK0008', projectId: 'PRJ0004', nama: 'Siapkan kuis minggu depan (contoh tanpa estimasi)', status: 'Belum', assigneeId: 'PSN0001', prioritas: 'Rendah', tenggat: h(6), dibuat: h(-3) });
+    [['AGD0001', 0, '09.00', '10.30', 'Contoh rapat koordinasi prodi', 'Institusi', 'Fixed', 'manual', 'Planned', '', ''],
+     ['AGD0002', 0, '13.00', '14.40', 'Contoh kuliah Sistem Logistik kelas A', 'Pengajaran', 'Fixed', 'impor', 'Planned', '', ''],
+     ['AGD0003', -1, '08.30', '10.00', 'Ekstraksi paper ke matriks: sesi lanjutan', 'Riset', 'Flexible', 'usulan', 'Completed', 'tasks', 'TSK0002'],
+     ['AGD0004', -1, '14.00', '15.00', 'Contoh bimbingan skripsi', 'Tim', 'Fixed', 'inbox', 'Completed', '', ''],
+     ['AGD0005', -2, '10.00', '11.00', 'Contoh telepon mitra soal PKS', 'Kerja Sama', 'Fixed', 'inbox', 'Rescheduled', '', ''],
+     ['AGD0006', 1, '10.00', '11.30', 'Contoh rapat AMI dengan unit penjaminan mutu', 'Kerja Sama', 'Fixed', 'inbox', 'Planned', '', ''],
+     ['AGD0007', 20, '09.00', '12.00', 'Workshop contoh analisis data rantai pasok', 'Learning', 'Fixed', 'kegiatan', 'Planned', 'events', 'EVT0002']].forEach(function (x) {
+      t('agenda', { agendaId: x[0], pemilikId: 'PSN0001', tanggal: h(x[1]), mulai: x[2], selesai: x[3], judul: x[4], kategori: x[5], jenis: x[6], asal: x[7], status: x[8], dikunci: x[6] === 'Fixed' ? 'TRUE' : '', sumberJenis: x[9], sumberId: x[10], sumberLangkah: '', sumberTeks: x[7] === 'inbox' ? 'Contoh teks tempelan' : '', dibuat: h(-3) });
+    });
+    t('routines', { routineId: 'RTN0001', pemilikId: 'PSN0001', judul: 'Contoh olahraga', kategori: 'Personal', hari: [5], mulai: '15.00', selesai: '16.00', mulaiBerlaku: h(-30), sampai: '', aktif: 'TRUE', sumberTeks: 'setiap Jumat 15.00-16.00 olahraga', dibuat: h(-30) });
   }
   function reset() { localStorage.removeItem('aos_demo_cadangan'); localStorage.removeItem(KUNCI); localStorage.removeItem(VERSI); localStorage.removeItem(SANDI); db = null; }
   return { kirim: kirim, reset: reset };

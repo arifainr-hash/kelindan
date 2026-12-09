@@ -2,7 +2,7 @@
  * KELINDAN · AI Intelligence (F-19, berbasis aturan), Laporan (F-21), Pengaturan (F-02)
  * ==========================================================================*/
 Halaman.ai = {
-  judul: 'AI Intelligence',
+  judul: 'Saran tindakan',   // v1.11.0: bukan menu lagi (AI tetap di luar KELINDAN); dibuka dari Today
   render: function () {
     var saran = [], kini = hariIni();
     Store.all('projects').forEach(function (p) {
@@ -110,9 +110,12 @@ function filterHTML(f, nilaiF) {
 Halaman.laporan = {
   judul: 'Reports & Settings',
   render: function (ctx) {
-    var hst = ctx.hst, bag = ctx.arg[0] === 'pengaturan' ? 'pengaturan' : (hst.bag || 'laporan');
-    var h = '<div class="judul-bag">' + segmenHTML('bag', [{ v: 'laporan', l: 'Laporan' }, { v: 'pengaturan', l: 'Pengaturan' }], bag) + '</div>';
+    var hst = ctx.hst, pr = Sesi.principal(), bag = ctx.arg[0] === 'pengaturan' || ctx.arg[0] === 'ai' ? ctx.arg[0] : (hst.bag || 'laporan');
+    if (bag === 'ai' && !pr) bag = 'laporan';
+    hst.bag = bag; ctx._bag = bag;
+    var h = '<div class="judul-bag">' + segmenHTML('bag', [{ v: 'laporan', l: 'Laporan' }, { v: 'pengaturan', l: 'Pengaturan' }].concat(pr ? [{ v: 'ai', l: 'External AI Workflow' }] : []), bag) + '</div>';
     if (bag === 'pengaturan') return h + halPengaturan(ctx);
+    if (bag === 'ai') return h + aiWorkflowHTML(hst);
     var daftar = Sesi.principal() ? LAPORAN : LAPORAN.filter(function (l) { return ['aktivitas', 'milestone', 'asisten'].indexOf(l.id) > -1; });
     var lp = daftar.filter(function (l) { return l.id === hst.lap; })[0] || daftar[0], f = hst.f = hst.f || {};
     var hasil = lp.r(f); ctx._lap = lp; ctx._hasil = hasil;
@@ -123,7 +126,9 @@ Halaman.laporan = {
   pasang: function (ctx) {
     var el = ctx.el, hst = ctx.hst;
     pasangSegmen(el, hst);
-    if (ctx.arg[0] === 'pengaturan' || hst.bag === 'pengaturan') return pasangPengaturan(ctx);
+    el.querySelectorAll('[data-segmen="bag"] button').forEach(function (b) { b.onclick = function () { hst.bag = b.getAttribute('data-v'); location.hash = hst.bag === 'laporan' ? '#/laporan' : '#/laporan/' + hst.bag; }; });
+    if (ctx._bag === 'pengaturan') return pasangPengaturan(ctx);
+    if (ctx._bag === 'ai') return pasangAiWorkflow(el, hst);
     el.querySelectorAll('[data-lap]').forEach(function (b) { b.onclick = function () { hst.lap = b.getAttribute('data-lap'); Router.tampilkan(true); }; });
     el.querySelectorAll('[data-saring]').forEach(function (s) { s.onchange = function () { hst.f[s.getAttribute('data-saring')] = s.value; Router.tampilkan(true); }; });
     el.querySelectorAll('[data-tgl]').forEach(function (s) { s.onchange = function () { hst.f[s.getAttribute('data-tgl')] = s.value; Router.tampilkan(true); }; });
@@ -140,9 +145,10 @@ function halPengaturan(ctx) {
   Store.all('settings').forEach(function (s) { set[s.kunci] = s.nilai; });
   var h = '<div class="g2"><div class="kol">';
   h += '<div class="kartu"><div class="judul-bag"><h2>Tampilan</h2></div><p class="meta">Tema berlaku di perangkat ini.' + (pr ? ' Tombol "Jadikan bawaan" menyimpannya untuk semua pengguna.' : '') + '</p>' + segmenHTML('tema', [{ v: 'sage', l: 'Hijau hutan + sage' }, { v: 'lime', l: 'Lime + lavender' }], tema) + (pr ? ' <button class="btn kecil" data-tema-bawaan>Jadikan bawaan</button>' : '') + (pasangPWA ? '<div style="margin-top:14px"><button class="btn" data-pwa>' + ikon('hp', 'k') + ' Pasang sebagai aplikasi</button></div>' : '') + '</div>';
-  h += '<div class="kartu"><div class="judul-bag"><h2>Akun</h2></div><div class="daftar"><div class="baris"><div class="teks"><b>' + esc(Sesi.me.nama) + '</b><small>' + esc(CC.PERAN[Sesi.me.peran]) + ' · ' + esc(Sesi.me.username) + '</small></div><button class="btn" data-sandi>' + ikon('kunci', 'k') + ' Ganti kata sandi</button></div></div></div>';
+  h += '<div class="kartu"><div class="judul-bag"><h2>Akun</h2></div><div class="daftar"><div class="baris"><div class="teks"><b>' + esc(Sesi.me.nama) + '</b><small>' + esc(CC.PERAN[Sesi.me.peran]) + ' · ' + esc(Sesi.me.username) + '</small></div><button class="btn" data-sandi>' + ikon('kunci', 'k') + ' Ganti kata sandi</button></div></div></div>' + kartuKapasitasHTML();
   if (pr) {
-    h += '<div class="kartu"><div class="judul-bag"><h2>Profil</h2></div>' + formHTML([{ k: 'NAMA_PRINCIPAL', l: 'Nama Principal' }, { k: 'INSTITUSI', l: 'Institusi' }, { k: 'APP_URL', l: 'Alamat aplikasi (GitHub Pages)', penuh: true, ph: 'https://username.github.io/academic-os/' }, { k: 'MINGGU_MULAI', l: 'Awal minggu laporan', tipe: 'select', opsi: [{ v: 'senin', l: 'Senin' }, { v: 'minggu', l: 'Minggu' }] }], set).replace('<form', '<form data-f-profil') + '<button class="btn utama" data-simpan-profil style="margin-top:10px">Simpan profil</button></div>';
+    h += '<div class="kartu"><div class="judul-bag"><h2>Profil</h2></div>' + formHTML([{ k: 'NAMA_PRINCIPAL', l: 'Nama Principal' }, { k: 'INSTITUSI', l: 'Institusi' }, { k: 'APP_URL', l: 'Alamat aplikasi (GitHub Pages)', penuh: true, ph: 'https://username.github.io/academic-os/' }, { k: 'MINGGU_MULAI', l: 'Awal minggu laporan', tipe: 'select', opsi: [{ v: 'senin', l: 'Senin' }, { v: 'minggu', l: 'Minggu' }] }], set).replace('<form', '<form data-f-profil') + '<button class="btn utama" data-simpan-profil style="margin-top:10px">Simpan profil</button></div>' +
+      '<div class="kartu" style="margin-top:16px"><div class="judul-bag"><h2>Aturan Projects, Library, Knowledge Hub, dan Teaching Ops</h2></div><p class="meta" style="margin-top:0">Nilai ambang adalah nilai uji coba dan dapat dikalibrasi setelah aplikasi dipakai. Kosongkan ambang bila belum ditetapkan.</p>' + formHTML([{ k: 'RETENSI_SAMPAH', l: 'Retensi Sampah (hari)', tipe: 'number', bantu: 'Keputusan A2: 30 hari.' }, { k: 'AMBANG_KATA_KUNCI', l: 'Ambang usulan kata kunci (Jaccard 0 sampai 1)', ph: 'kosong = semua pasangan ditampilkan' }, { k: 'AMBANG_UNDERSTOOD', l: 'Ambang kuis untuk Understood (%)', tipe: 'number' }, { k: 'AMBANG_KELAS', l: 'Teaching Ops: ambang ketercapaian kelas τ (%)', tipe: 'number', bantu: 'Sub-CPMK tercapai bila persentase mahasiswa tuntas ≥ τ. Kosong = tidak dinilai.' }, { k: 'AMBANG_PENDAMPINGAN', l: 'Teaching Ops: Pendampingan bila Sub-CPMK di bawah ambang ≥ (jumlah)', tipe: 'number' }, { k: 'AMBANG_PENGAYAAN', l: 'Teaching Ops: Pengayaan bila semua Sub-CPMK ≥ (%)', tipe: 'number' }], set).replace('<form', '<form data-f-aturan') + '<button class="btn utama" data-simpan-aturan style="margin-top:10px">Simpan aturan</button></div>';
     h += '<div class="kartu" data-rahasia><div class="judul-bag"><h2>Notifikasi WhatsApp & email</h2></div><div class="kosong" style="padding:12px">Memuat status…</div></div>';
   }
   h += '</div><div class="kol">';
@@ -160,12 +166,14 @@ function halPengaturan(ctx) {
 }
 function pasangPengaturan(ctx) {
   var el = ctx.el, q = function (s) { return el.querySelector(s); }, pr = Sesi.principal();
+  pasangKapasitas(el);
   el.querySelectorAll('[data-segmen="tema"] button').forEach(function (b) { b.onclick = function () { localStorage.setItem('aos_tema', b.getAttribute('data-v')); App.terapkanTema(b.getAttribute('data-v')); Router.tampilkan(true); }; });
   if (q('[data-tema-bawaan]')) q('[data-tema-bawaan]').onclick = function () { T('setelan.simpan', { nilai: { TEMA: localStorage.getItem('aos_tema') || 'sage' } }).then(function () { toast('Tema bawaan disimpan ✓'); }); };
   if (q('[data-pwa]')) q('[data-pwa]').onclick = function () { pasangPWA.prompt(); pasangPWA = null; };
   q('[data-sandi]').onclick = function () { formModal({ judul: 'Ganti kata sandi', spes: [{ k: 'lama', l: 'Kata sandi lama', tipe: 'password', wajib: true, penuh: true }, { k: 'baru', l: 'Kata sandi baru (min. 8)', tipe: 'password', wajib: true, penuh: true }], simpan: function (d) { return API.panggil('auth.gantiSandi', d); }, pesan: 'Kata sandi diganti. Silakan masuk lagi.', selesai: function () { Sesi.hapus(); App.layarMasuk(); } }); };
   if (q('[data-reset-demo]')) q('[data-reset-demo]').onclick = function () { Modal.konfirmasi('Kembalikan data demo?', 'Semua perubahan di mode demo pada browser ini dihapus dan data contoh dimuat ulang.', 'Kembalikan').then(function (y) { if (!y) return; Demo.reset(); Sesi.hapus(); location.reload(); }); };
   if (!pr) return;
+  if (q('[data-simpan-aturan]')) q('[data-simpan-aturan]').onclick = function () { var d = bacaForm(q('[data-f-aturan]'), [{ k: 'RETENSI_SAMPAH' }, { k: 'AMBANG_KATA_KUNCI' }, { k: 'AMBANG_UNDERSTOOD' }, { k: 'AMBANG_KELAS' }, { k: 'AMBANG_PENDAMPINGAN' }, { k: 'AMBANG_PENGAYAAN' }]); if (['AMBANG_KELAS', 'AMBANG_PENGAYAAN'].some(function (k) { return d[k] !== '' && !(Number(d[k]) >= 0 && Number(d[k]) <= 100); })) { toast('Ambang persen harus 0 sampai 100.', true); return; } if (d.AMBANG_PENDAMPINGAN !== '' && !(Number(d.AMBANG_PENDAMPINGAN) >= 1)) { toast('Ambang Pendampingan minimal 1 Sub-CPMK.', true); return; } var a = String(d.AMBANG_KATA_KUNCI).replace(',', '.'); if (a !== '' && !(Number(a) >= 0 && Number(a) <= 1)) { toast('Ambang kata kunci harus antara 0 dan 1.', true); return; } if (d.RETENSI_SAMPAH !== '' && !(Number(d.RETENSI_SAMPAH) >= 1)) { toast('Retensi Sampah minimal 1 hari.', true); return; } var b = this; b.classList.add('sibuk'); T('setelan.simpan', { nilai: d }).then(function () { b.classList.remove('sibuk'); toast('Aturan disimpan ✓'); }, function (e) { b.classList.remove('sibuk'); toast(e.message, true); }); };
   q('[data-simpan-profil]').onclick = function () { var f = q('[data-f-profil]'), d = bacaForm(f, [{ k: 'NAMA_PRINCIPAL' }, { k: 'INSTITUSI' }, { k: 'APP_URL' }, { k: 'MINGGU_MULAI' }]); var b = this; b.classList.add('sibuk'); T('setelan.simpan', { nilai: d }).then(function () { toast('Profil disimpan ✓'); }, function (e) { b.classList.remove('sibuk'); toast(e.message, true); }); };
   /* status rahasia dibaca dari server (token tersamar) */
   API.panggil('setelan.rahasia', {}, { diam: true }).then(function (r) { if (!ctx.basi()) gambarNotif(el, r); }).catch(function (e) { var k = q('[data-rahasia]'); if (k) k.querySelector('.kosong').textContent = e.message; });

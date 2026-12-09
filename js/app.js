@@ -12,7 +12,7 @@ var MENU = [
   { id: 'pustaka', l: 'Research Library', i: 'library', peran: '*' },
   { id: 'ajar', l: 'Teaching Ops', i: 'teach', peran: ['principal', 'asisten'] },
   { id: 'tim', l: 'Team Workspace', i: 'team', peran: '*' },
-  { id: 'ai', l: 'AI Intelligence', i: 'ai', peran: ['principal'] },
+  { id: 'kegiatan', l: 'Development & Events', i: 'bendera', peran: ['principal'] },
   { id: 'laporan', l: 'Reports & Settings', i: 'settings', peran: '*' }
 ];
 function bolehMenu(m) { return m.peran === '*' || (Sesi.me && m.peran.indexOf(Sesi.me.peran) > -1); }

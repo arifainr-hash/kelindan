@@ -274,50 +274,8 @@ function bukaMigrasiKnowledge() {
   }, function (e) { toast(e.message, true); });
 }
 
-/* ------------------------------------------------ Research Library */
-Halaman.pustaka = {
-  judul: 'Research Library',
-  render: function (ctx) {
-    var hst = ctx.hst, v = hst.ver || '', rs = hst.baca || '', pid = hst.proyek || '', q = hst.q || '', tampil = hst.tampil || 'daftar', ar = hst.arsip === '1';
-    var link = {}; Store.all('project_papers').forEach(function (l) { (link[l.paperId] = link[l.paperId] || []).push(l.projectId); });
-    var d = Store.all('papers').filter(function (p) { return (ar ? CC.u.bool(p.arsip) : !CC.u.bool(p.arsip)) && (!v || (p.verification || 'belum') === v) && (!rs || p.readStatus === rs) && (!pid || (link[p.paperId] || []).indexOf(pid) > -1) && cocokTeks(q, [p.title, p.citation, p.authors, p.doi, p.venue, p.method].concat(CC.u.arr(p.tags))); });
-    var h = '<div class="judul-bag">' + segmenHTML('tampil', [{ v: 'daftar', l: 'Daftar' }, { v: 'matrix', l: 'Literature Matrix' }], tampil) + saringHTML('proyek', [{ v: '', l: 'Semua proyek' }].concat(opsiProyek()), pid, 'Proyek') + saringHTML('ver', [{ v: '', l: 'Semua verifikasi' }].concat(CC.VERIFIKASI), v, 'Verifikasi') + saringHTML('baca', ['', 'Belum dibaca', 'Sedang dibaca', 'Sudah dibaca'].map(function (x) { return { v: x, l: x || 'Semua status baca' }; }), rs, 'Status baca') + saringHTML('arsip', [{ v: '', l: 'Aktif' }, { v: '1', l: 'Arsip' }], hst.arsip, 'Arsip') +
-      '<input class="saring" data-cari-lokal="q" value="' + esc(q) + '" placeholder="Judul, penulis, DOI…" aria-label="Cari paper" style="width:170px"><div class="isi-kanan"><button class="btn" data-xlsx>' + ikon('unduh', 'k') + ' Excel</button>' + (Sesi.principal() ? '<button class="btn utama" data-baru>' + ikon('plus', 'k') + ' Paper</button>' : '') + '</div></div>';
-    var kol = tampil === 'matrix' ? KOLOM_MATRIX.map(function (k) { return { l: k[1], k: k[0], h: function (p) { return k[0] === 'verification' ? pil(p.verification || 'belum') : '<div style="max-width:260px;white-space:normal">' + esc(Array.isArray(p[k[0]]) ? p[k[0]].join(', ') : p[k[0]]) + '</div>'; } }; })
-      : [{ l: 'Paper', nilai: function (p) { return p.citation || p.title; }, h: function (p) { return '<b>' + esc(p.citation || CC.KOSONG) + '</b><br><span style="white-space:normal">' + esc(p.title) + '</span>'; } },
-        { l: 'Tahun', k: 'year' }, { l: 'Venue', k: 'venue' },
-        { l: 'Proyek', nilai: function (p) { return (link[p.paperId] || []).length; }, h: function (p) { return (link[p.paperId] || []).map(function (x) { return '<span class="pil garis">' + esc(namaProyek(x)) + '</span>'; }).join(' '); } },
-        { l: 'Baca', k: 'readStatus' }, { l: 'Verifikasi', nilai: function (p) { return p.verification; }, h: function (p) { return pil(p.verification || 'belum'); } }];
-    ctx._d = d; ctx._kol = kol;
-    var jml = { belum: 0, sebagian: 0, terverifikasi: 0 }; Store.all('papers').forEach(function (p) { if (!CC.u.bool(p.arsip)) jml[p.verification || 'belum'] = (jml[p.verification || 'belum'] || 0) + 1; });
-    h += '<div class="g3" style="margin-bottom:16px">' + [['Terverifikasi', jml.terverifikasi, 'centang', 'p1'], ['Sebagian', jml.sebagian, 'jam', 'p2'], ['Belum diverifikasi', jml.belum, 'awas', 'p4']].map(function (x) { return '<div class="kartu rapat stat"><div><div class="lbl">' + x[0] + '</div><div class="angka">' + x[1] + '</div></div><span class="petak ' + x[3] + '">' + ikon(x[2]) + '</span></div>'; }).join('') + '</div>';
-    h += '<div class="kartu">' + tabelHTML(kol, urutTabel(d, kol, hst, 'pp'), { hal: hst.pp_hal, urut: hst.pp_urut, turun: hst.pp_turun, per: 30, klik: function (p) { return p.paperId; }, kosong: 'Tidak ada paper pada saringan ini.' }) + '</div>';
-    if (ctx.arg[0]) setTimeout(function () { if (!ctx.basi()) detailPaper(ctx.arg[0]); }, 0);
-    return h;
-  },
-  pasang: function (ctx) {
-    var el = ctx.el; pasangSegmen(el, ctx.hst); pasangSaring(el, ctx.hst); pasangTabel(el, ctx.hst, 'pp');
-    el.querySelectorAll('tr[data-id]').forEach(function (r) { r.onclick = function () { detailPaper(r.getAttribute('data-id')); }; });
-    var b = el.querySelector('[data-baru]'); if (b) b.onclick = function () { editEnt('papers', { verification: 'belum' }, { judul: 'Paper baru', atas: '<p class="meta">Isi yang Anda ketahui saja. Kolom kosong tetap kosong, tidak diisi tebakan.</p>' }); };
-    el.querySelector('[data-xlsx]').onclick = function () { eksporMatrix(ctx.hst.proyek || '', ctx._d); };
-  }
-};
+/* Research Library v1.7.0 ada di hal-pustaka.js. KOLOM_MATRIX dan eksporMatrix tetap di sini (dipakai tab literatur proyek). */
 var KOLOM_MATRIX = [['citation', 'Sitasi'], ['title', 'Judul'], ['year', 'Tahun'], ['venue', 'Venue'], ['doi', 'DOI'], ['problem', 'Masalah'], ['method', 'Metode'], ['theory', 'Teori'], ['findings', 'Temuan'], ['gap', 'Gap'], ['limitations', 'Keterbatasan'], ['context', 'Konteks'], ['scope', 'Lingkup'], ['tags', 'Tag'], ['verification', 'Verifikasi']];
-function detailPaper(id) {
-  var p = Store.get('papers', id); if (!p) return;
-  var l = Store.all('project_papers').filter(function (x) { return x.paperId === id; });
-  var m = Modal.buka({ judul: p.citation || 'Detail paper', lebar: true,
-    kaki: (Sesi.principal() ? '<button class="btn" data-tautkan style="margin-right:auto">' + ikon('tautan', 'k') + ' Tautkan ke proyek</button><button class="btn utama" data-ubah>' + ikon('ubah', 'k') + ' Ubah</button>' : '') + '<button class="btn" data-tutup>Tutup</button>',
-    isi: '<h3 style="margin:0 0 6px">' + esc(p.title) + '</h3><p class="meta">' + esc([p.authors, p.year, p.venue, [p.volume && 'Vol. ' + p.volume, p.issue && 'No. ' + p.issue, p.pages].filter(Boolean).join(', ')].filter(String).join(' · ')) + '</p>' +
-      '<p>' + pil(p.verification || 'belum') + (p.verification === 'terverifikasi' ? ' <small class="meta">' + tgl(p.verifiedAt) + ' · ' + esc(p.verifiedSource) + '</small>' : '') + (p.readStatus ? ' ' + pil(p.readStatus === 'Sudah dibaca' ? 'selesai' : 'berjalan', p.readStatus) : '') + (p.doi ? ' <a href="https://doi.org/' + esc(p.doi) + '" target="_blank" rel="noopener">doi:' + esc(p.doi) + '</a>' : '') + (p.url ? ' <a href="' + esc(p.url) + '" target="_blank" rel="noopener">Tautan</a>' : '') + '</p>' +
-      '<div class="g2">' + [['Masalah', p.problem], ['Metode', p.method], ['Teori', p.theory], ['Temuan', p.findings], ['Gap', p.gap], ['Keterbatasan', p.limitations], ['Konteks', p.context], ['Lingkup', p.scope]].map(function (x) { return '<div><small class="meta">' + x[0] + '</small><div class="pra">' + nilai(x[1]) + '</div></div>'; }).join('') + '</div>' +
-      (p.summary ? '<div style="margin-top:12px"><small class="meta">Ringkasan</small><div class="pra">' + esc(p.summary) + '</div></div>' : '') +
-      '<h4 style="margin:16px 0 6px">Dipakai di proyek (Cross-Project Memory)</h4>' + (l.length ? '<div class="daftar">' + l.map(function (x) { return '<a class="baris klik" href="#/proyek/' + x.projectId + '/literatur" style="text-decoration:none;color:inherit"><span class="petak kecil p1">' + ikon('folder', 'k') + '</span><div class="teks"><b>' + esc(namaProyek(x.projectId)) + '</b><small>' + esc([x.role, x.theme, CC.u.bool(x.inSota) ? 'SOTA' : ''].filter(String).join(' · ')) + '</small></div></a>'; }).join('') + '</div>' : '<p class="meta">Belum ditautkan ke proyek.</p>') });
-  m.el.querySelectorAll('a[href^="#/"]').forEach(function (a) { a.addEventListener('click', function () { m.tutup(); }); });
-  var u = m.el.querySelector('[data-ubah]'); if (u) u.onclick = function () { m.tutup(); editEnt('papers', p, { tanyaHapus: 'Paper diarsipkan, tidak dihapus.' }); };
-  var t = m.el.querySelector('[data-tautkan]'); if (t) t.onclick = function () { m.tutup(); formModal({ judul: 'Tautkan ke proyek', spes: [{ k: 'projectId', l: 'Proyek', tipe: 'select', opsi: opsiProyek(), penuh: true }].concat(SPES.project_papers()), simpan: function (d) { d.paperId = p.paperId; return T('paper.tautkan', d); }, pesan: 'Ditautkan ✓' }); };
-  if (/^#\/pustaka\//.test(location.hash)) history.replaceState(null, '', '#/pustaka');
-}
 /* Literature Matrix: papers + project_papers → Excel */
 function eksporMatrix(pid, daftar) {
   var l = Store.all('project_papers').filter(function (x) { return !pid || x.projectId === pid; });

@@ -14,7 +14,7 @@ var ImporCenter = (function () {
     { v: 'Append', l: 'Append', d: 'Menambah baris anak (mis. milestone, tugas) pada induk yang sudah ada di KELINDAN.' },
     { v: 'Replace', l: 'Replace (hati-hati)', d: 'Mengganti seluruh baris anak dalam lingkup induk yang ada di berkas. Cadangan otomatis dibuat lebih dulu dan impor dapat dibatalkan.' }
   ];
-  var st = { paket: null, hasil: null, lewati: {}, saring: '' };
+  var st = { paket: null, hasil: null, lewati: {}, saring: '' }, siap = null;   // siap: templat + mode pilihan dari External AI Workflow (v1.11.0)
 
   function pil(s) { return '<span class="pil ' + (KELAS[s] || '') + '">' + esc(s) + '</span>'; }
   function labelKoleksi(t) { return (CC.SKEMA[t] || {}).label || t; }
@@ -136,6 +136,7 @@ var ImporCenter = (function () {
     var info = null, wadah = q('[data-hasil-impor]'), bSimpan = q('[data-simpan-impor]');
     function isiTujuan() { var tp = CC.TEMPLAT[q('#iTemplat').value] || CC.TEMPLAT.umum; q('#iTujuan').innerHTML = tp.koleksi.map(function (t) { return '<option value="' + t + '">' + esc(t + ' · ' + labelKoleksi(t)) + '</option>'; }).join(''); q('[data-ket-templat]').textContent = 'Koleksi: ' + tp.koleksi.join(', ') + '. Baris dianggap sama bila cocok menurut ' + tp.kunci + '.'; }
     function ketMode() { var m = MODE.filter(function (x) { return x.v === q('#iMode').value; })[0]; q('[data-ket-mode]').textContent = m ? m.d : ''; }
+    if (siap) { if (CC.TEMPLAT[siap.templat]) q('#iTemplat').value = siap.templat; if (siap.mode) q('#iMode').value = siap.mode; siap = null; setTimeout(function () { var k = q('[data-k-impor]'); if (k && k.scrollIntoView) k.scrollIntoView({ block: 'start' }); }, 60); }
     isiTujuan(); ketMode();
     q('#iTemplat').onchange = function () { isiTujuan(); batal(); };
     q('#iMode').onchange = function () { ketMode(); if (st.paket) periksa(); };
@@ -275,5 +276,5 @@ var ImporCenter = (function () {
     var cadangan = function () { var m = Modal.buka({ judul: judul, lebar: true, isi: '<p class="meta">Tekan Ctrl+C (atau tahan lalu Salin di HP).</p><textarea style="width:100%;min-height:320px" readonly>' + esc(teks) + '</textarea>', kaki: '<button class="btn" data-tutup>Tutup</button>' }); var t = m.el.querySelector('textarea'); t.focus(); t.select(); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(teks).then(function () { toast('Prompt disalin. Tempel di AI eksternal ✓'); }, cadangan); else cadangan();
   }
-  return { kartuHTML: kartuHTML, gerbangHTML: gerbangHTML, pasang: pasang, _hasilHTML: hasilHTML };
+  return { siapkan: function (templat, mode) { siap = { templat: templat, mode: mode }; }, kartuHTML: kartuHTML, gerbangHTML: gerbangHTML, pasang: pasang, _hasilHTML: hasilHTML };
 })();
