@@ -84,12 +84,20 @@ var SPES = {
     { k: 'relatedConcept', l: 'Konsep terkait' },
     { k: 'inSota', l: 'Masuk tabel SOTA', tipe: 'cek' }
   ]; },
-  concepts: function () { return [
+  domains: function () { return [
+    { k: 'nama', l: 'Nama bidang', wajib: true, ph: 'mis. Aviation & MRO' },
+    { k: 'kode', l: 'Kode singkat', ph: 'mis. MRO' },
+    { k: 'tujuan', l: 'Tujuan belajar', tipe: 'textarea', baris: 3 },
+    { k: 'deskripsi', l: 'Deskripsi', tipe: 'textarea', baris: 2 }
+  ]; },
+  concepts: function (row) { return [
     { k: 'namaBaku', l: 'Nama baku', wajib: true },
     { k: 'alias', l: 'Alias (pisahkan koma)', tipe: 'daftar' },
-    { k: 'jenis', l: 'Jenis', ph: 'teori / konsep / metode' },
-    { k: 'bidang', l: 'Bidang' },
-    { k: 'penguasaan', l: 'Penguasaan (0–5)', tipe: 'number' },
+    { k: 'domainId', l: 'Bidang', tipe: 'select', opsi: [{ v: '', l: '(tanpa bidang)' }].concat(bidangAktif().map(function (d) { return { v: d.domainId, l: d.nama }; })) },
+    { k: 'jenisMateri', l: 'Jenis materi', tipe: 'select', opsi: [{ v: '', l: '(belum)' }].concat(CC.JENIS_MATERI) },
+    { k: 'level', l: 'Level', tipe: 'select', opsi: [{ v: '', l: '(belum)' }].concat(CC.LEVEL) },
+    { k: 'estMenit', l: 'Estimasi waktu belajar (menit)', tipe: 'number' },
+    { k: 'prasyarat', l: 'Prasyarat (konsep yang harus Understood lebih dulu)', tipe: 'multi', opsi: opsiKonsep().filter(function (o) { return !row || o.v !== row.conceptId; }) },
     { k: 'projectIds', l: 'Dipakai di proyek', tipe: 'multi', opsi: opsiProyek() },
     { k: 'penjelasan', l: 'Penjelasan', tipe: 'textarea', baris: 4 },
     { k: 'kritik', l: 'Kritik', tipe: 'textarea', baris: 2 },

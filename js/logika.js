@@ -5,7 +5,7 @@
  *   server  → Kode.gs (Google Sheets)   ·   peramban → demo.js (memori lokal)
  * ==========================================================================*/
 var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
-CC.VERSI_SKEMA = 5;   // v1.4.0: + import_log, change_history
+CC.VERSI_SKEMA = 6;   // v1.4.0: + import_log, change_history · v1.5.0: + domains, kolom belajar di concepts
 
 /* ---------------------------------------------------------------- SKEMA
  * Satu koleksi = satu sheet (PRD Tabel 5). pk = kunci primer.
@@ -26,8 +26,11 @@ CC.SKEMA = {
     kolom: ['paperId', 'doi', 'url', 'citation', 'authors', 'year', 'title', 'venue', 'volume', 'issue', 'pages', 'problem', 'method', 'theory', 'findings', 'gap', 'context', 'scope', 'limitations', 'tags', 'summary', 'figures', 'readStatus', 'verification', 'verifiedAt', 'verifiedSource', 'arsip', 'dibuat', 'diperbarui'] },
   project_papers: { pk: 'linkId', prefix: 'PP', label: 'Tautan paper', json: ['sotaScores'],
     kolom: ['linkId', 'projectId', 'paperId', 'role', 'rqLink', 'theme', 'priority', 'contributionToGap', 'differentiation', 'relatedConcept', 'sotaScores', 'inSota', 'diperbarui'] },
-  concepts: { pk: 'conceptId', prefix: 'KON', label: 'Konsep', json: ['alias', 'projectIds'], angka: ['penguasaan'],
-    kolom: ['conceptId', 'namaBaku', 'alias', 'jenis', 'bidang', 'penjelasan', 'kritik', 'relevansi', 'rujukan', 'penguasaan', 'projectIds', 'diperbarui'] },
+  domains: { pk: 'domainId', prefix: 'BDG', label: 'Bidang', angka: ['urutan'],
+    kolom: ['domainId', 'kode', 'nama', 'tujuan', 'deskripsi', 'urutan', 'arsip', 'dibuat', 'diperbarui'] },
+  concepts: { pk: 'conceptId', prefix: 'KON', label: 'Konsep', json: ['alias', 'projectIds', 'prasyarat', 'bukti', 'abaikan'], angka: ['penguasaan', 'estMenit', 'selfAssess', 'urutan'],
+    kolom: ['conceptId', 'namaBaku', 'alias', 'jenis', 'bidang', 'penjelasan', 'kritik', 'relevansi', 'rujukan', 'penguasaan', 'projectIds', 'diperbarui',
+      'domainId', 'jenisMateri', 'level', 'prasyarat', 'estMenit', 'status', 'selfAssess', 'bukti', 'abaikan', 'urutan', 'perluBukti'] },
   concept_items: { pk: 'itemId', prefix: 'KIT', label: 'Butir konsep', json: ['isi'], angka: ['urutan'],
     kolom: ['itemId', 'conceptId', 'jenis', 'isi', 'urutan'] },
   learning: { pk: 'sessionId', prefix: 'LRN', label: 'Riwayat belajar', angka: ['skor'],
@@ -60,7 +63,7 @@ CC.SKEMA = {
   change_history: { pk: 'riwayatId', prefix: 'RWY', label: 'Riwayat perubahan', sistem: true,
     kolom: ['riwayatId', 'waktu', 'personId', 'aksiApp', 'koleksi', 'recordId', 'aksi', 'kolom', 'nilaiLama', 'nilaiBaru'] }
 };
-CC.KOLEKSI_DATA = ['projects', 'milestones', 'tasks', 'journal', 'checkpoints', 'papers', 'project_papers', 'concepts', 'concept_items', 'learning', 'inbox', 'courses', 'offerings', 'assessments', 'assessment_results', 'people', 'documents', 'submissions', 'project_meta'];
+CC.KOLEKSI_DATA = ['projects', 'milestones', 'tasks', 'journal', 'checkpoints', 'papers', 'project_papers', 'domains', 'concepts', 'concept_items', 'learning', 'inbox', 'courses', 'offerings', 'assessments', 'assessment_results', 'people', 'documents', 'submissions', 'project_meta'];
 
 /* ---------------------------------------------------------------- KONSTANTA PRD */
 CC.JENIS_PROYEK = ['riset', 'pengajaran', 'konsultansi', 'pengembangan diri', 'tim'];
@@ -74,6 +77,10 @@ CC.MODUL = {   // modul aktif per jenis (tab di detail proyek)
 CC.STATUS_TUGAS = ['Belum', 'Berjalan', 'Menunggu', 'Selesai'];
 CC.VERIFIKASI = ['belum', 'sebagian', 'terverifikasi'];
 CC.STATUS_SUBMISSION = ['Diajukan', 'Perlu revisi', 'Disetujui'];
+CC.STATUS_BELAJAR = ['To Learn', 'Learning', 'Understood', 'Applied', 'Mastered'];   // PRD 2.3 Tabel statusBelajar
+CC.JENIS_MATERI = ['Teori', 'Topik', 'Metode', 'Studi Kasus'];
+CC.LEVEL = ['Basic', 'Intermediate', 'Advanced'];
+CC.JENIS_BUKTI = ['Penjelasan', 'Kuis', 'Tugas', 'Journal', 'Proyek', 'Mengajar', 'Tulisan', 'Sertifikat'];
 CC.KOSONG = '[.........]';
 CC.PERAN = { principal: 'Principal', asisten: 'Asisten', kolaborator: 'Kolaborator' };
 
@@ -196,7 +203,14 @@ CC.validasi = function (t, r) {
     if (r.verification && CC.VERIFIKASI.indexOf(r.verification) < 0) g.verification = 'Status verifikasi hanya: belum, sebagian, terverifikasi.';
     if (r.verification === 'terverifikasi' && (!r.verifiedAt || !String(r.verifiedSource || '').trim())) g.verifiedSource = 'Status terverifikasi wajib disertai tanggal dan sumber.';
     tanggal('verifiedAt'); }
-  if (t === 'concepts') { wajib('namaBaku', 'Nama baku'); var pg = Number(r.penguasaan || 0); if (isNaN(pg) || pg < 0 || pg > 5) g.penguasaan = 'Penguasaan 0 sampai 5.'; }
+  if (t === 'concepts') { wajib('namaBaku', 'Nama baku'); var pg = Number(r.penguasaan || 0); if (isNaN(pg) || pg < 0 || pg > 5) g.penguasaan = 'Penguasaan 0 sampai 5.';
+    if (r.status && CC.STATUS_BELAJAR.indexOf(r.status) < 0) g.status = 'Status belajar hanya: ' + CC.STATUS_BELAJAR.join(', ') + '.';
+    if (r.level && CC.LEVEL.indexOf(r.level) < 0) g.level = 'Level hanya: ' + CC.LEVEL.join(', ') + '.';
+    if (r.jenisMateri && CC.JENIS_MATERI.indexOf(r.jenisMateri) < 0) g.jenisMateri = 'Jenis materi hanya: ' + CC.JENIS_MATERI.join(', ') + '.';
+    if (r.estMenit !== '' && r.estMenit !== undefined && r.estMenit !== null && (isNaN(Number(r.estMenit)) || Number(r.estMenit) < 0)) g.estMenit = 'Estimasi waktu dalam menit, tidak negatif.';
+    if (r.selfAssess !== '' && r.selfAssess !== undefined && r.selfAssess !== null && [1, 2, 3, 4, 5].indexOf(Number(r.selfAssess)) < 0) g.selfAssess = 'Self-assessment 1 sampai 5.';
+    if (r.conceptId && CC.u.arr(r.prasyarat).indexOf(r.conceptId) > -1) g.prasyarat = 'Konsep tidak boleh menjadi prasyarat dirinya sendiri.'; }
+  if (t === 'domains') { wajib('nama', 'Nama bidang'); }
   if (t === 'courses') { wajib('kode', 'Kode'); wajib('nama', 'Nama mata kuliah'); }
   if (t === 'offerings') { wajib('courseId', 'Mata kuliah'); wajib('semester', 'Semester'); }
   if (t === 'people') { wajib('nama', 'Nama'); if (!CC.PERAN[r.peran]) g.peran = 'Peran tidak dikenal.';
@@ -238,7 +252,7 @@ CC.saringSnapshot = function (me, data) {
   out.people = data.people.filter(function (p) { return CC.u.bool(p.aktif) || p.personId === id; }).map(function (p) {
     return p.personId === id ? p : { personId: p.personId, nama: p.nama, peran: p.peran, kelompok: p.kelompok, aktif: p.aktif };
   });
-  ['journal', 'checkpoints', 'concepts', 'concept_items', 'learning', 'project_meta'].forEach(function (k) { out[k] = []; });
+  ['journal', 'checkpoints', 'domains', 'concepts', 'concept_items', 'learning', 'project_meta'].forEach(function (k) { out[k] = []; });
   return out;
 };
 
@@ -324,8 +338,18 @@ aksi('ent.simpan', { roles: P, tulis: true, fn: function (ctx, p) {
   var g = CC.validasi(t, gabung); if (g) throw CC.galat('VALIDATION', 'Periksa isian yang ditandai.', g);
   if (t === 'checkpoints' && lama) throw CC.galat('VALIDATION', 'Checkpoint lama disimpan sebagai riwayat dan tidak ditimpa. Buat checkpoint baru.');
   if (t === 'journal' && gabung.jenis === 'keputusan' && !String(gabung.alasan || '').trim()) row.alasan = CC.KOSONG;   // PRD Tabel 5
+  if (t === 'concepts') {
+    if (!lama && !gabung.status) row.status = gabung.status = 'To Learn';
+    var mp = CC.cekPrasyarat(gabung, CC.semua('concepts')); if (mp) throw CC.galat('VALIDATION', mp, { prasyarat: mp });
+    var ms = lama && gabung.status !== lama.status ? CC.cekNaikStatus(lama, gabung.status, gabung) : ''; if (ms) throw CC.galat('VALIDATION', ms, { status: ms });
+  }
+  if (t === 'domains' && !lama && row.urutan === undefined) row.urutan = CC.semua('domains').length + 1;
   var hasil = {};
-  return CC.env.lock(function () { CC.simpanBaris(t, row, hasil); return hasil; });
+  return CC.env.lock(function () {
+    var r = CC.simpanBaris(t, row, hasil);
+    if (t === 'concepts' && lama && lama.status !== r.status) CC.catatStatus(ctx.me, r.conceptId, lama.status, r.status, '', hasil);
+    return hasil;
+  });
 } });
 aksi('ent.hapus', { roles: P, tulis: true, fn: function (ctx, p) {
   var t = p.t, s = CC.SKEMA[t]; if (!s || s.sistem) throw CC.galat('VALIDATION', 'Koleksi tidak dikenal.');
@@ -337,7 +361,9 @@ aksi('ent.hapus', { roles: P, tulis: true, fn: function (ctx, p) {
     }
     if (t === 'papers') CC.semua('project_papers').forEach(function (r) { if (r.paperId === p.id) CC.hapusBaris('project_papers', r.linkId, hasil); });
     if (t === 'tasks') CC.semua('tasks').forEach(function (r) { var d = CC.u.arr(r.dependsOn); if (d.indexOf(p.id) > -1) CC.simpanBaris('tasks', { taskId: r.taskId, dependsOn: d.filter(function (x) { return x !== p.id; }) }, hasil); });
-    if (t === 'concepts') CC.semua('concept_items').forEach(function (r) { if (r.conceptId === p.id) CC.hapusBaris('concept_items', r.itemId, hasil); });
+    if (t === 'concepts') { CC.semua('concept_items').forEach(function (r) { if (r.conceptId === p.id) CC.hapusBaris('concept_items', r.itemId, hasil); });
+      CC.semua('concepts').forEach(function (r) { var d = CC.u.arr(r.prasyarat); if (d.indexOf(p.id) > -1) CC.simpanBaris('concepts', { conceptId: r.conceptId, prasyarat: d.filter(function (x) { return x !== p.id; }) }, hasil); }); }
+    if (t === 'domains') { var isiB = CC.semua('concepts').filter(function (r) { return r.domainId === p.id; }).length; if (isiB) throw CC.galat('VALIDATION', 'Bidang ini masih berisi ' + isiB + ' konsep. Pindahkan konsepnya ke bidang lain dulu, atau arsipkan bidang ini.'); }
     if (t === 'offerings') CC.semua('assessments').forEach(function (a) { if (a.offeringId === p.id) CC.hapusAsesmen(a.asesmenId, hasil); });
     if (t === 'assessments') { CC.hapusAsesmen(p.id, hasil); return hasil; }
     CC.hapusBaris(t, p.id, hasil);
@@ -477,8 +503,180 @@ aksi('learning.catat', { roles: P, tulis: true, fn: function (ctx, p) {
   return CC.env.lock(function () {
     CC.simpanBaris('learning', { conceptId: p.conceptId, tanggal: p.tanggal || CC.u.hariIni(), jenis: p.jenis || 'sesi', skor: p.skor === undefined ? '' : p.skor, catatan: p.catatan || '', penulisId: ctx.me.personId }, hasil);
     if (p.penguasaan !== undefined && p.penguasaan !== '') CC.simpanBaris('concepts', { conceptId: p.conceptId, penguasaan: Number(p.penguasaan) }, hasil);
+    var c = CC.ambil('concepts', p.conceptId);   // PRD Tabel statusBelajar: sesi pertama = Learning
+    if (c && c.status === 'To Learn' && (p.jenis || 'sesi') !== 'status') { CC.simpanBaris('concepts', { conceptId: c.conceptId, status: 'Learning' }, hasil); CC.catatStatus(ctx.me, c.conceptId, 'To Learn', 'Learning', 'otomatis dari ' + (p.jenis === 'kuis' ? 'kuis' : 'sesi belajar'), hasil); }
     return hasil;
   });
+} });
+
+/* ---------------------------------------------------------------- KNOWLEDGE HUB (v1.5.0, PRD 2.3 Bab 7)
+ * Bidang (domains) → konsep berlevel, berprasyarat, berstatus, berbukti. "Dikuasai" = Understood ke atas
+ * (usulan B1). Naik ke Applied wajib ada bukti; Mastered wajib dua bukti dari jenis berbeda (usulan B2).
+ * Status boleh turun kapan saja. Setiap perubahan status dicatat di learning (jenis 'status'). */
+CC.idxStatus = function (s) { var i = CC.STATUS_BELAJAR.indexOf(s); return i < 0 ? 0 : i; };
+CC.dikuasai = function (c) { return !!c && CC.idxStatus(c.status) >= 2; };
+CC.statusDariPenguasaan = function (pg) { pg = Number(pg) || 0; return pg >= 5 ? 'Mastered' : pg >= 4 ? 'Applied' : pg >= 3 ? 'Understood' : pg >= 1 ? 'Learning' : 'To Learn'; };   // PRD Tabel migrasiStatus
+CC.jenisMateriDari = function (jenis) {
+  var j = String(jenis || '').toLowerCase().trim();
+  return /^(teori|theory)/.test(j) ? 'Teori' : /^(topik|topic)/.test(j) ? 'Topik' : /(metode|method)/.test(j) ? 'Metode' : /(studi kasus|kasus|case)/.test(j) ? 'Studi Kasus' : '';
+};
+CC.ambangUnderstood = function () {   // pengaturan Kelas C; kosong = belum ditetapkan pengguna
+  var s = CC.semua('settings').filter(function (x) { return x.kunci === 'AMBANG_UNDERSTOOD'; })[0], v = s ? Number(s.nilai) : NaN;
+  return isNaN(v) || v <= 0 ? null : v;
+};
+/* syarat naik status; dicek kumulatif dari status lama sampai status baru. '' = boleh */
+CC.cekNaikStatus = function (lama, statusBaru, kini) {
+  kini = kini || lama;
+  var a = CC.idxStatus(lama.status), b = CC.idxStatus(statusBaru), bukti = CC.u.arr(kini.bukti);
+  if (CC.STATUS_BELAJAR.indexOf(statusBaru) < 0) return 'Status belajar tidak dikenal.';
+  if (b <= a) return '';
+  if (b >= 2 && a < 2) {
+    var jelas = String(kini.penjelasan || '').trim(), amb = CC.ambangUnderstood(), kuis = false;
+    if (amb !== null) kuis = CC.semua('learning').some(function (l) { return l.conceptId === lama.conceptId && l.jenis === 'kuis' && Number(l.skor) >= amb; });
+    if ((!jelas || jelas === CC.KOSONG) && !kuis) return 'Understood memerlukan penjelasan dengan kata sendiri (isi kolom Penjelasan)' + (amb !== null ? ' atau skor kuis konsep minimal ' + amb + '%' : '') + '.';
+  }
+  if (b >= 3 && !bukti.length) return 'Applied memerlukan minimal satu bukti penerapan (tugas, journal, output proyek, catatan mengajar, atau tulisan). Tambahkan bukti dulu.';
+  if (b >= 4) { var jn = {}; bukti.forEach(function (x) { if (x && x.jenis) jn[x.jenis] = 1; }); if (bukti.length < 2 || Object.keys(jn).length < 2) return 'Mastered memerlukan minimal dua bukti dari jenis berbeda (misalnya Proyek dan Mengajar).'; }
+  return '';
+};
+/* prasyarat tidak boleh melingkar */
+CC.cekPrasyarat = function (c, semua) {
+  var peta = {}; semua.forEach(function (x) { peta[x.conceptId] = x; });
+  if (c.conceptId) peta[c.conceptId] = c;
+  var pr = CC.u.arr(c.prasyarat);
+  if (c.conceptId && pr.indexOf(c.conceptId) > -1) return 'Konsep tidak boleh menjadi prasyarat dirinya sendiri.';
+  for (var i = 0; i < pr.length; i++) if (!peta[pr[i]]) return 'Prasyarat ' + pr[i] + ' tidak ditemukan.';
+  if (!c.conceptId) return '';
+  var lihat = {}, tumpuk = pr.slice();
+  while (tumpuk.length) { var id = tumpuk.pop(); if (id === c.conceptId) return 'Prasyarat melingkar: ' + (c.namaBaku || c.conceptId) + ' akhirnya menjadi prasyarat dirinya sendiri.'; if (lihat[id] || !peta[id]) continue; lihat[id] = 1; tumpuk = tumpuk.concat(CC.u.arr(peta[id].prasyarat)); }
+  return '';
+};
+/* urutan belajar: kedalaman prasyarat di bidang yang sama, lalu urutan pilihan pengguna, lalu nama */
+CC.urutanBelajar = function (semua, domainId) {
+  var ks = semua.filter(function (c) { return c.domainId === domainId; }), peta = {}, memo = {};
+  ks.forEach(function (c) { peta[c.conceptId] = c; });
+  var dalam = function (c, jejak) {
+    if (memo[c.conceptId] !== undefined) return memo[c.conceptId];
+    if (jejak[c.conceptId]) return 0; jejak[c.conceptId] = 1;
+    var d = 0; CC.u.arr(c.prasyarat).forEach(function (id) { if (peta[id]) d = Math.max(d, 1 + dalam(peta[id], jejak)); });
+    return (memo[c.conceptId] = d);
+  };
+  ks.forEach(function (c) { dalam(c, {}); });
+  return ks.sort(function (a, b) { return memo[a.conceptId] - memo[b.conceptId] || (Number(a.urutan) || 9999) - (Number(b.urutan) || 9999) || String(a.namaBaku).localeCompare(String(b.namaBaku)); });
+};
+CC.terbuka = function (c, semua) { var peta = {}; semua.forEach(function (x) { peta[x.conceptId] = x; }); return CC.u.arr(c.prasyarat).every(function (id) { return !peta[id] || CC.dikuasai(peta[id]); }); };
+CC.konsepBerikut = function (semua, domainId) { return CC.urutanBelajar(semua, domainId).filter(function (c) { return !CC.dikuasai(c) && CC.terbuka(c, semua); })[0] || null; };
+/* kandidat bukti: tugas selesai, journal, atau checkpoint di proyek tertaut yang menyebut nama/alias konsep.
+ * Hanya usulan: status tidak naik sebelum pengguna mengonfirmasi (PRD 7.5). */
+CC.kandidatBukti = function (c, data) {
+  var pids = {}; CC.u.arr(c.projectIds).forEach(function (p) { pids[p] = 1; });
+  var nama = [c.namaBaku].concat(CC.u.arr(c.alias)).map(function (x) { return String(x || '').toLowerCase().trim(); }).filter(function (x) { return x.length >= 4 && x !== CC.KOSONG; });
+  var sudah = {}; CC.u.arr(c.bukti).forEach(function (b) { if (b && b.ref) sudah[b.ref] = 1; }); CC.u.arr(c.abaikan).forEach(function (r) { sudah[r] = 1; });
+  var sebut = function (teks) { teks = String(teks || '').toLowerCase(); return nama.some(function (n) { return teks.indexOf(n) > -1; }); };
+  var out = [];
+  (data.tasks || []).forEach(function (t) { var ref = 'tasks:' + t.taskId; if (pids[t.projectId] && t.status === 'Selesai' && !sudah[ref] && sebut(t.nama + ' ' + t.catatan)) out.push({ ref: ref, jenis: 'Tugas', ket: t.nama, tanggal: String(t.selesaiPada || t.diperbarui || '').slice(0, 10), projectId: t.projectId }); });
+  (data.journal || []).forEach(function (j) { var ref = 'journal:' + j.entryId; if (pids[j.projectId] && !sudah[ref] && sebut(j.isi + ' ' + j.alasan)) out.push({ ref: ref, jenis: 'Journal', ket: CC.potong(j.isi, 140), tanggal: j.tanggal, projectId: j.projectId }); });
+  (data.checkpoints || []).forEach(function (k) { var ref = 'checkpoints:' + k.checkpointId; if (pids[k.projectId] && !sudah[ref] && sebut(k.posisi + ' ' + k.pemahaman)) out.push({ ref: ref, jenis: 'Proyek', ket: CC.potong(k.posisi, 140), tanggal: k.tanggal, projectId: k.projectId }); });
+  return out.sort(function (a, b) { return String(b.tanggal).localeCompare(String(a.tanggal)); }).slice(0, 20);
+};
+CC.catatStatus = function (me, conceptId, dari, ke, catatan, hasil) {
+  CC.simpanBaris('learning', { conceptId: conceptId, tanggal: CC.u.hariIni(), jenis: 'status', skor: '', catatan: (dari || 'To Learn') + ' → ' + ke + (catatan ? ' · ' + catatan : ''), penulisId: me ? me.personId : '' }, hasil);
+};
+aksi('konsep.status', { roles: P, tulis: true, fn: function (ctx, p) {
+  var c = CC.ambil('concepts', p.conceptId); if (!c) throw CC.galat('NOT_FOUND', 'Konsep tidak ditemukan.');
+  if (CC.STATUS_BELAJAR.indexOf(p.status) < 0) throw CC.galat('VALIDATION', 'Status belajar tidak dikenal.');
+  if (p.status === c.status) return {};
+  var m = CC.cekNaikStatus(c, p.status); if (m) throw CC.galat('VALIDATION', m, { status: m });
+  var hasil = {};
+  return CC.env.lock(function () {
+    var patch = { conceptId: c.conceptId, status: p.status };
+    if (CC.idxStatus(p.status) < 3 || CC.u.arr(c.bukti).length) patch.perluBukti = '';
+    CC.simpanBaris('concepts', patch, hasil);
+    CC.catatStatus(ctx.me, c.conceptId, c.status, p.status, String(p.catatan || '').slice(0, 300), hasil);
+    return hasil;
+  });
+} });
+aksi('konsep.bukti', { roles: P, tulis: true, fn: function (ctx, p) {
+  var c = CC.ambil('concepts', p.conceptId); if (!c) throw CC.galat('NOT_FOUND', 'Konsep tidak ditemukan.');
+  var bukti = CC.u.arr(c.bukti).slice(), abaikan = CC.u.arr(c.abaikan).slice(), patch = { conceptId: c.conceptId };
+  if (p.tambah) {
+    var b = p.tambah, ket = String(b.ket || '').trim();
+    if (CC.JENIS_BUKTI.indexOf(b.jenis) < 0) throw CC.galat('VALIDATION', 'Jenis bukti tidak dikenal.', { jenis: 'Pilih jenis bukti.' });
+    if (!ket) throw CC.galat('VALIDATION', 'Isi keterangan atau tautan bukti.', { ket: 'Wajib diisi.' });
+    if (b.ref && bukti.some(function (x) { return x && x.ref === b.ref; })) throw CC.galat('VALIDATION', 'Bukti ini sudah tercatat.');
+    bukti.push({ id: 'B' + Date.now().toString(36).toUpperCase() + Math.floor(Math.random() * 1296).toString(36).toUpperCase(), jenis: b.jenis, ket: ket.slice(0, 500), ref: String(b.ref || '').slice(0, 80), tanggal: CC.u.isoTanggal(b.tanggal) ? b.tanggal : CC.u.hariIni(), oleh: ctx.me.personId });
+    patch.bukti = bukti; patch.perluBukti = '';
+  } else if (p.hapus) {
+    var sisa = bukti.filter(function (x) { return x && x.id !== p.hapus; });
+    if (sisa.length === bukti.length) throw CC.galat('NOT_FOUND', 'Bukti tidak ditemukan.');
+    var turun = CC.idxStatus(c.status) >= 4 ? CC.cekNaikStatus({ status: 'Applied', conceptId: c.conceptId }, 'Mastered', { bukti: sisa }) : (CC.idxStatus(c.status) >= 3 && !sisa.length ? 'x' : '');
+    if (turun) throw CC.galat('VALIDATION', 'Bukti ini masih menjadi syarat status ' + c.status + '. Turunkan statusnya dulu bila bukti memang perlu dihapus.');
+    patch.bukti = sisa;
+  } else if (p.abaikan) {
+    if (abaikan.indexOf(p.abaikan) < 0) abaikan.push(String(p.abaikan).slice(0, 80));
+    patch.abaikan = abaikan;
+  } else throw CC.galat('VALIDATION', 'Tidak ada perubahan bukti.');
+  var hasil = {};
+  return CC.env.lock(function () { CC.simpanBaris('concepts', patch, hasil); return hasil; });
+} });
+aksi('konsep.geser', { roles: P, tulis: true, fn: function (ctx, p) {
+  var c = CC.ambil('concepts', p.conceptId); if (!c || !c.domainId) throw CC.galat('NOT_FOUND', 'Konsep tidak ditemukan di bidang mana pun.');
+  var arah = Number(p.arah) < 0 ? -1 : 1, hasil = {};
+  return CC.env.lock(function () {
+    var ur = CC.urutanBelajar(CC.semua('concepts'), c.domainId), i = -1;
+    ur.forEach(function (x, k) { if (x.conceptId === c.conceptId) i = k; });
+    var j = i + arah; if (i < 0 || j < 0 || j >= ur.length) return hasil;
+    var a = ur[i], b = ur[j];
+    if (arah < 0 && CC.u.arr(a.prasyarat).indexOf(b.conceptId) > -1) throw CC.galat('VALIDATION', 'Tidak dapat dinaikkan: ' + b.namaBaku + ' adalah prasyarat konsep ini.');
+    if (arah > 0 && CC.u.arr(b.prasyarat).indexOf(a.conceptId) > -1) throw CC.galat('VALIDATION', 'Tidak dapat diturunkan: konsep ini adalah prasyarat ' + b.namaBaku + '.');
+    var n = ur.map(function (x, k) { return k + 1; }); var t = n[i]; n[i] = n[j]; n[j] = t;
+    ur.forEach(function (x, k) { if (Number(x.urutan) !== n[k]) CC.simpanBaris('concepts', { conceptId: x.conceptId, urutan: n[k] }, hasil); });
+    return hasil;
+  });
+} });
+/* Migrasi data konsep lama (PRD 2.3 Bab 5.5 dan Tabel migrasiStatus): usulan dulu, pengguna menyetujui per baris. */
+CC.usulanMigrasiKnowledge = function () {
+  var dom = CC.semua('domains'), kenal = {}, bidang = {}, konsep = [];
+  dom.forEach(function (d) { [d.kode, d.nama].forEach(function (k) { if (CC.normTeks(k)) kenal[CC.normTeks(k)] = d.domainId; }); });
+  CC.semua('concepts').forEach(function (c) {
+    var perluDom = !c.domainId && CC.normTeks(c.bidang), perluStatus = !c.status;
+    if (!perluDom && !perluStatus) return;
+    var tb = String(c.bidang || '').trim();
+    if (perluDom) { var k = CC.normTeks(tb); bidang[k] = bidang[k] || { teks: tb, jumlah: 0, domainId: kenal[k] || '', nama: tb, kode: tb.length <= 8 ? tb.toUpperCase() : '' }; bidang[k].jumlah++; }
+    var st = c.status || CC.statusDariPenguasaan(c.penguasaan), jm = c.jenisMateri || CC.jenisMateriDari(c.jenis);
+    konsep.push({ conceptId: c.conceptId, namaBaku: c.namaBaku, bidang: tb, jenis: c.jenis, penguasaan: c.penguasaan === '' || c.penguasaan === undefined ? '' : Number(c.penguasaan), status: st, jenisMateri: jm, adaBukti: CC.u.arr(c.bukti).length > 0, sudahBerstatus: !!c.status });
+  });
+  return { bidang: Object.keys(bidang).sort().map(function (k) { return bidang[k]; }), konsep: konsep, bidangAda: dom.map(function (d) { return { domainId: d.domainId, nama: d.nama, kode: d.kode }; }) };
+};
+aksi('knowledge.usulan', { roles: P, fn: function () { return CC.usulanMigrasiKnowledge(); } });
+aksi('knowledge.migrasi', { roles: P, tulis: true, fn: function (ctx, p) {
+  var bidangP = CC.u.arr(p.bidang), konsepP = CC.u.arr(p.konsep);
+  if (!konsepP.length) throw CC.galat('VALIDATION', 'Tidak ada konsep yang dipindahkan.');
+  var g = [];
+  bidangP.forEach(function (b) { if (!b.domainId && !String(b.nama || '').trim()) g.push('Nama bidang untuk "' + b.teks + '" wajib diisi.'); });
+  konsepP.forEach(function (k) { if (CC.STATUS_BELAJAR.indexOf(k.status) < 0) g.push('Status ' + k.conceptId + ' tidak dikenal.'); if (k.jenisMateri && CC.JENIS_MATERI.indexOf(k.jenisMateri) < 0) g.push('Jenis materi ' + k.conceptId + ' tidak dikenal.'); });
+  if (g.length) throw CC.galat('VALIDATION', g.slice(0, 5).join(' '));
+  var cad = CC.cadangkan(ctx.me, 'sebelum-migrasi-knowledge');   // PRD 5.5: cadangan penuh sebelum migrasi modul
+  var hasil = {}, nB = 0, nK = 0, nTanda = 0;
+  CC.env.lock(function () {
+    var peta = {}, ada = {}; CC.semua('domains').forEach(function (d) { ada[d.domainId] = d; });
+    bidangP.forEach(function (b) {
+      var k = CC.normTeks(b.teks); if (!k) return;
+      if (b.domainId && ada[b.domainId]) { peta[k] = b.domainId; return; }
+      var d = CC.simpanBaris('domains', { nama: String(b.nama).trim().slice(0, 120), kode: String(b.kode || '').trim().slice(0, 12), tujuan: String(b.tujuan || '').slice(0, 1000), urutan: CC.semua('domains').length + 1 }, hasil);
+      peta[k] = d.domainId; nB++;
+    });
+    konsepP.forEach(function (k) {
+      var c = CC.ambil('concepts', k.conceptId); if (!c) return;
+      var patch = { conceptId: c.conceptId };
+      if (!c.domainId && peta[CC.normTeks(c.bidang)]) patch.domainId = peta[CC.normTeks(c.bidang)];
+      if (!c.status) { patch.status = k.status; if (CC.idxStatus(k.status) >= 3 && !CC.u.arr(c.bukti).length) { patch.perluBukti = 'TRUE'; nTanda++; } }
+      if (!c.jenisMateri && k.jenisMateri) patch.jenisMateri = k.jenisMateri;
+      if (Object.keys(patch).length > 1) { CC.simpanBaris('concepts', patch, hasil); nK++; }
+    });
+  });
+  hasil.ringkas = { bidangBaru: nB, konsep: nK, perluBukti: nTanda, cadangan: cad.nama };
+  return hasil;
 } });
 
 /* ---- Team Workspace: submission & review (F-18) */
@@ -731,7 +929,7 @@ aksi('migrasi.impor', { roles: P, tulis: true, fn: function (ctx, p) {
  * pada mode ini atau tidak dicentang), Hapus (hanya mode Replace).                                */
 CC.FORMAT_PAKET = 1;
 CC.MODE_IMPOR = ['Create', 'Update', 'Append', 'Replace'];
-CC.URUT_IMPOR = ['people', 'projects', 'courses', 'papers', 'concepts', 'milestones', 'offerings', 'tasks', 'journal', 'checkpoints', 'project_papers', 'concept_items', 'learning', 'inbox', 'documents', 'assessments', 'assessment_results', 'submissions', 'project_meta'];
+CC.URUT_IMPOR = ['people', 'projects', 'courses', 'papers', 'domains', 'concepts', 'milestones', 'offerings', 'tasks', 'journal', 'checkpoints', 'project_papers', 'concept_items', 'learning', 'inbox', 'documents', 'assessments', 'assessment_results', 'submissions', 'project_meta'];
 CC.normTeks = function (v) { var t = CC.teksNilai(v).toLowerCase().replace(/\s+/g, ' ').trim(); return t === CC.KOSONG ? '' : t; };   // placeholder [.........] tidak pernah dipakai sebagai kunci
 /* Kunci alami: dipakai untuk mengenali baris yang sama walaupun ID-nya berbeda atau tidak ada. */
 CC.KUNCI_ALAMI = {
@@ -742,6 +940,7 @@ CC.KUNCI_ALAMI = {
   checkpoints: function (r) { return r.projectId && CC.normTeks(r.posisi) ? r.projectId + '|' + r.tanggal + '|' + CC.normTeks(r.posisi) : ''; },
   papers: function (r) { var d = CC.u.normDoi(r.doi); return d ? 'doi:' + d : (r.title ? 'judul:' + CC.u.kunciJudul(r.title, r.year) : ''); },
   project_papers: function (r) { return r.projectId && r.paperId ? r.projectId + '|' + r.paperId : ''; },
+  domains: function (r) { return CC.normTeks(r.kode) ? 'kode:' + CC.normTeks(r.kode) : (CC.normTeks(r.nama) ? 'nama:' + CC.normTeks(r.nama) : ''); },
   concepts: function (r) { return CC.normTeks(r.namaBaku); },
   concept_items: function (r) { var i = CC.u.obj(r.isi) || {}; var j = i.soal || i.judul || ''; return r.conceptId && j ? r.conceptId + '|' + r.jenis + '|' + CC.normTeks(j) : ''; },
   learning: function (r) { return r.conceptId ? r.conceptId + '|' + r.tanggal + '|' + r.jenis + '|' + CC.normTeks(r.catatan) : ''; },
@@ -761,7 +960,10 @@ CC.TEMPLAT = {
     kunci: 'ID, atau kunci alami tiap koleksi', alias: {} },
   'paper-ekstraksi': { label: 'Paper beserta hasil ekstraksi', modul: 'library', koleksi: ['papers', 'project_papers'],
     kunci: 'DOI, atau judul + tahun yang dinormalkan',
-    alias: { papers: { judul: 'title', penulis: 'authors', tahun: 'year', jurnal: 'venue', sitasi: 'citation', masalah: 'problem', metode: 'method', teori: 'theory', temuan: 'findings', konteks: 'context', keterbatasan: 'limitations', ringkasan: 'summary' } } }
+    alias: { papers: { judul: 'title', penulis: 'authors', tahun: 'year', jurnal: 'venue', sitasi: 'citation', masalah: 'problem', metode: 'method', teori: 'theory', temuan: 'findings', konteks: 'context', keterbatasan: 'limitations', ringkasan: 'summary' } } },
+  'konsep-bidang': { label: 'Bidang dan daftar konsep Knowledge Hub', modul: 'knowledge', koleksi: ['domains', 'concepts'],
+    kunci: 'bidang: kode atau nama; konsep: nama baku. Prasyarat ditulis sebagai ref konsep lain dalam paket yang sama',
+    alias: { domains: { judul: 'nama', bidang: 'nama' }, concepts: { judul: 'namaBaku', nama: 'namaBaku', ringkasan: 'penjelasan', estimasiMenit: 'estMenit', bidangId: 'domainId' } } }
 };
 CC.promptTemplat = function (nama) {
   var tp = CC.TEMPLAT[nama] || CC.TEMPLAT.umum, kol = {};
@@ -884,6 +1086,7 @@ CC.rencanaImpor = function (me, paket, opsi) {
         baru[s.pk] = b.id;
         if (t === 'projects') { if (!baru.status) baru.status = 'Aktif'; if (!baru.modulAktif.length) baru.modulAktif = CC.MODUL[baru.jenis] || []; }
         if (t === 'tasks' && !baru.status) baru.status = 'Belum';
+        if (t === 'concepts' && !baru.status) baru.status = 'To Learn';
         if (t === 'people' && baru.peran === 'principal') { b.status = 'Galat'; b.alasan = 'Akun Principal tidak dapat dibuat lewat impor.'; return; }
         if (s.kolom.indexOf('dibuat') > -1 && !baru.dibuat) baru.dibuat = t === 'projects' ? hariIni : CC.u.stempel();
         b.status = 'Baru'; x.gabung = baru; b.kolom = Object.keys(x.row).filter(function (k) { return !CC.kosong(x.row[k]); });
@@ -921,6 +1124,13 @@ CC.rencanaImpor = function (me, paket, opsi) {
     rencana.tasks.forEach(function (x) { if (x.b.status === 'Baru' || x.b.status === 'Ubah') peta[x.b.id] = x.gabung; });
     var daftarT = Object.keys(peta).map(function (k) { return peta[k]; });
     rencana.tasks.forEach(function (x) { if (x.b.status !== 'Baru' && x.b.status !== 'Ubah') return; var m = CC.cekDependensi(x.gabung, daftarT); if (m) { x.b.status = 'Galat'; x.b.alasan = m; } });
+  }
+  /* prasyarat konsep tidak boleh melingkar */
+  if (rencana.concepts) {
+    var petaK = {}; ambilDb('concepts').forEach(function (r) { petaK[r.conceptId] = r; });
+    rencana.concepts.forEach(function (x) { if (x.b.status === 'Baru' || x.b.status === 'Ubah') petaK[x.b.id] = Object.assign({}, x.gabung, { conceptId: x.b.id }); });
+    var daftarK = Object.keys(petaK).map(function (k) { return petaK[k]; });
+    rencana.concepts.forEach(function (x) { if (x.b.status !== 'Baru' && x.b.status !== 'Ubah') return; var m = CC.cekPrasyarat(petaK[x.b.id], daftarK); if (m) { x.b.status = 'Galat'; x.b.alasan = m; } });
   }
   /* mode Replace: baris lama dalam lingkup induk yang ada di paket, tetapi tidak ada di paket, diganti */
   var hapus = [];
@@ -1145,7 +1355,7 @@ aksi('sistem.audit', { roles: P, fn: function (ctx, p) {
 CC.RELASI = [
   ['milestones', 'projectId', 'projects', 1], ['tasks', 'projectId', 'projects', 1], ['tasks', 'milestoneId', 'milestones'], ['tasks', 'assigneeId', 'people'],
   ['tasks', 'dependsOn', 'tasks', 0, 1], ['journal', 'projectId', 'projects', 1], ['checkpoints', 'projectId', 'projects', 1],
-  ['project_papers', 'projectId', 'projects', 1], ['project_papers', 'paperId', 'papers', 1], ['concepts', 'projectIds', 'projects', 0, 1],
+  ['project_papers', 'projectId', 'projects', 1], ['project_papers', 'paperId', 'papers', 1], ['concepts', 'projectIds', 'projects', 0, 1], ['concepts', 'domainId', 'domains'], ['concepts', 'prasyarat', 'concepts', 0, 1],
   ['concept_items', 'conceptId', 'concepts', 1], ['learning', 'conceptId', 'concepts', 1], ['offerings', 'courseId', 'courses', 1], ['offerings', 'projectId', 'projects'],
   ['submissions', 'taskId', 'tasks', 1], ['submissions', 'personId', 'people', 1], ['project_meta', 'projectId', 'projects', 1],
   ['assessments', 'offeringId', 'offerings', 1], ['assessment_results', 'asesmenId', 'assessments', 1], ['assessment_results', 'offeringId', 'offerings', 1]

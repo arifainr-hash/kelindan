@@ -6,7 +6,7 @@
  * Dimuat otomatis bila config.js belum berisi URL /exec, atau dengan ?demo di alamat.
  * ==========================================================================*/
 var Demo = (function () {
-  var KUNCI = 'aos_demo_db', VERSI = 'aos_demo_versi', SANDI = 'aos_demo_sandi', LATENSI = 120;
+  var KUNCI = 'aos_demo_db_s' + CC.VERSI_SKEMA, VERSI = 'aos_demo_versi', SANDI = 'aos_demo_sandi', LATENSI = 120;
   var db = null, versi = '', pend = false;
   function muat() {
     try { db = JSON.parse(localStorage.getItem(KUNCI) || 'null'); versi = localStorage.getItem(VERSI) || ''; } catch (e) { db = null; }
@@ -92,13 +92,28 @@ var Demo = (function () {
     t('tasks', { taskId: 'TSK0007', projectId: 'PRJ0003', nama: 'Ringkas satu artikel', status: 'Belum', assigneeId: 'PSN0002', tenggat: h(9) });
     t('checkpoints', { checkpointId: 'CKP0001', projectId: 'PRJ0001', tanggal: h(-2), posisi: 'Matriks ekstraksi selesai; mulai menetapkan dimensi gap.', lanjutkan: 'Bandingkan tiga paper pembanding di tab SOTA.', belumTerjawab: 'Kriteria SOTA mana yang paling relevan?', berkasDibuka: 'Matriks_ekstraksi_contoh.xlsx', dibuat: h(-2) });
     t('journal', { entryId: 'JRN0001', projectId: 'PRJ0001', jenis: 'keputusan', tanggal: h(-3), isi: 'Contoh keputusan: memakai matriks lima dimensi.', alasan: 'Contoh alasan untuk demo.', alternatif: 'Tiga dimensi', penulisId: 'PSN0001', dibuat: h(-3) });
-    t('journal', { entryId: 'JRN0002', projectId: 'PRJ0001', jenis: 'log', tanggal: h(-1), isi: 'Contoh log harian: membaca dua paper.', penulisId: 'PSN0001', dibuat: h(-1) });
+    t('journal', { entryId: 'JRN0002', projectId: 'PRJ0001', jenis: 'log', tanggal: h(-1), isi: 'Contoh log harian: membaca dua paper tentang Earned Value Management.', penulisId: 'PSN0001', dibuat: h(-1) });
     t('journal', { entryId: 'JRN0003', projectId: 'PRJ0001', jenis: 'keputusan', tanggal: h(-8), isi: 'Contoh keputusan tanpa alasan tercatat.', alasan: CC.KOSONG, penulisId: 'PSN0001', dibuat: h(-8) });
     ['A', 'B', 'C'].forEach(function (x, i) {
       t('papers', { paperId: 'PPR000' + (i + 1), title: 'Paper contoh ' + x + ' (fiktif, hanya untuk demo)', citation: 'Contoh ' + x + ' (demo)', venue: 'Jurnal contoh', readStatus: i ? 'Belum dibaca' : 'Sudah dibaca', verification: i === 0 ? 'terverifikasi' : 'belum', verifiedAt: i === 0 ? h(-4) : '', verifiedSource: i === 0 ? 'Contoh sumber verifikasi' : '', method: 'Metode contoh ' + x, dibuat: h(-10), diperbarui: h(-4) });
       t('project_papers', { linkId: 'PP000' + (i + 1), projectId: 'PRJ0001', paperId: 'PPR000' + (i + 1), role: 'Pembanding', theme: 'Tema ' + (i < 2 ? '1' : '2'), inSota: i < 2 ? 'TRUE' : '', sotaScores: { 'Kriteria 1': 'Ya', 'Kriteria 2': i ? 'Tidak' : 'Sebagian' } });
     });
     t('concepts', { conceptId: 'KON0001', namaBaku: 'Konsep contoh', alias: ['Alias contoh'], jenis: 'Konsep', bidang: 'Bidang contoh', penjelasan: 'Penjelasan contoh untuk mencoba Knowledge Hub.', penguasaan: 2, projectIds: ['PRJ0001'] });
+    // Knowledge Hub v1.5.0: dua bidang contoh (fiktif). KON0001 sengaja dibiarkan berformat lama untuk mencoba "Tinjau pemindahan".
+    t('domains', { domainId: 'BDG0001', kode: 'MP', nama: 'Manajemen Proyek (contoh)', tujuan: 'Contoh tujuan belajar: mampu menyusun jadwal dan mengendalikan biaya proyek.', urutan: 1 });
+    t('domains', { domainId: 'BDG0002', kode: 'MR', nama: 'Metode Riset (contoh)', tujuan: 'Contoh tujuan belajar: mampu menyusun kajian pustaka sistematis.', urutan: 2 });
+    [['KON0002', 'BDG0001', 'Work Breakdown Structure', 'Teori', 'Basic', 60, 'Mastered', [], [{ id: 'B1', jenis: 'Proyek', ket: 'Contoh bukti: WBS proyek contoh', tanggal: h(-20) }, { id: 'B2', jenis: 'Mengajar', ket: 'Contoh bukti: materi kuliah contoh', tanggal: h(-12) }]],
+     ['KON0003', 'BDG0001', 'Critical Path Method', 'Metode', 'Intermediate', 120, 'Applied', ['KON0002'], [{ id: 'B3', jenis: 'Proyek', ket: 'Contoh bukti: jadwal CPM proyek contoh', tanggal: h(-6) }]],
+     ['KON0004', 'BDG0001', 'Earned Value Management', 'Metode', 'Intermediate', 120, 'Understood', ['KON0003'], []],
+     ['KON0005', 'BDG0001', 'Crashing dan time-cost trade-off', 'Topik', 'Advanced', 90, 'Learning', ['KON0003'], []],
+     ['KON0006', 'BDG0001', 'Studi kasus keterlambatan proyek', 'Studi Kasus', 'Advanced', 90, 'To Learn', ['KON0004', 'KON0005'], []],
+     ['KON0007', 'BDG0002', 'Systematic Literature Review', 'Metode', 'Basic', 90, 'Understood', [], []],
+     ['KON0008', 'BDG0002', 'PRISMA flow', 'Metode', 'Intermediate', 60, 'Learning', ['KON0007'], []],
+     ['KON0009', 'BDG0002', 'Bibliometric analysis', 'Metode', 'Advanced', 120, 'To Learn', ['KON0007'], []]].forEach(function (k, i) {
+      t('concepts', { conceptId: k[0], domainId: k[1], namaBaku: k[2], jenisMateri: k[3], level: k[4], estMenit: k[5], status: k[6], prasyarat: k[7], bukti: k[8], urutan: i + 1, penjelasan: 'Penjelasan contoh untuk ' + k[2] + ' (data demo).', projectIds: i < 4 ? ['PRJ0001'] : [], selfAssess: k[6] === 'To Learn' ? '' : 2 + (i % 3) });
+    });
+    t('learning', { sessionId: 'LRN0002', conceptId: 'KON0004', tanggal: h(-3), jenis: 'status', skor: '', catatan: 'Learning → Understood', penulisId: 'PSN0001' });
+    t('learning', { sessionId: 'LRN0003', conceptId: 'KON0005', tanggal: h(-1), jenis: 'sesi', skor: '', catatan: 'Contoh sesi belajar', penulisId: 'PSN0001' });
     t('concept_items', { itemId: 'KIT0001', conceptId: 'KON0001', jenis: 'kuis', urutan: 1, isi: { soal: 'Soal contoh: pilih opsi yang ditandai benar.', opsi: { A: 'Opsi benar (contoh)', B: 'Opsi lain', C: 'Opsi lain', D: 'Opsi lain' }, kunci: 'A', bloom: 'C2', bahas: 'Pembahasan contoh.' } });
     t('courses', { courseId: 'CRS0001', kode: 'MK-DEMO', nama: 'Mata kuliah contoh', sks: 3, cpl: [{ kode: 'CPL-1', deskripsi: 'Contoh CPL' }], cpmk: [{ kode: 'CPMK-1', deskripsi: 'Contoh CPMK', induk: 'CPL-1' }], subCpmk: [{ kode: 'Sub-CPMK-1', deskripsi: 'Contoh Sub-CPMK', induk: 'CPMK-1' }, { kode: 'Sub-CPMK-2', deskripsi: 'Contoh Sub-CPMK kedua', induk: 'CPMK-1' }] });
     t('offerings', { offeringId: 'OFR0001', courseId: 'CRS0001', semester: 'Semester contoh', kelas: 'A', projectId: 'PRJ0004', pertemuan: [{ ke: 1, tanggal: h(-7), topik: 'Topik contoh 1', status: 'Terlaksana' }, { ke: 2, tanggal: kini, topik: 'Topik contoh 2', status: 'Belum' }, { ke: 3, tanggal: h(7), topik: '', status: 'Belum' }] });
